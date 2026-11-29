@@ -238,6 +238,17 @@ def requires_window_functions():
     from rhosocial.activerecord.backend.dialect.protocols import WindowFunctionSupport
     return requires_protocol(WindowFunctionSupport, 'supports_window_functions')
 
+
+def requires_window_frame_clause():
+    """Decorator for tests requiring a window frame (ROWS/RANGE) clause.
+
+    A dialect may answer ``supports_window_functions`` True while refusing the
+    frame clause -- Firebird 3 is exactly that case. Gating frame tests on the
+    window-function switch alone would send SQL the server rejects.
+    """
+    from rhosocial.activerecord.backend.dialect.protocols import WindowFunctionSupport
+    return requires_protocol(WindowFunctionSupport, 'supports_window_frame_clause')
+
 def requires_advanced_grouping():
     """Decorator for tests requiring advanced grouping operations (ROLLUP, CUBE, GROUPING SETS)."""
     from rhosocial.activerecord.backend.dialect.protocols import AdvancedGroupingSupport

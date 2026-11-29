@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from rhosocial.activerecord.testsuite.utils import requires_window_functions
+from rhosocial.activerecord.testsuite.utils import requires_window_functions, requires_window_frame_clause
 from rhosocial.activerecord.backend.expression.functions.advanced_functions import (
     WindowSpecification,
     WindowFrameSpecification,
@@ -197,7 +197,7 @@ async def test_named_window_definitions(async_order_fixtures):
         raise
 
 
-@requires_window_functions()
+@requires_window_frame_clause()
 async def test_window_frame_specifications(async_order_fixtures):
     """Test window frame specifications."""
     AsyncUser, AsyncOrder, AsyncOrderItem = async_order_fixtures
@@ -243,7 +243,7 @@ async def test_window_frame_specifications(async_order_fixtures):
         raise
 
 
-@requires_window_functions()
+@requires_window_frame_clause()
 async def test_unbounded_window_frames(async_order_fixtures):
     """Test unbounded window frames."""
     AsyncUser, AsyncOrder, AsyncOrderItem = async_order_fixtures
