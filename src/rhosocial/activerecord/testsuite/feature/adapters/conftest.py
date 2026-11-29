@@ -2,7 +2,8 @@
 """L2 environment fixtures for the neutral-type contract.
 
 - ``database``: one database per directory (session scope, emptied at start);
-- ``schema``: drop and recreate the tables for every test (function scope);
+- ``session_tables``: tables created once where TRUNCATE is available;
+- ``schema``: tables emptied before every test (function scope);
 - model fixtures use ``ActiveRecord.configure`` with this directory's config
   and backend class.
 """
@@ -16,7 +17,10 @@ from rhosocial.activerecord.testsuite.feature.adapters.fixtures import (
 )
 
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
-from rhosocial.activerecord.testsuite.utils.schema_setup import create_table_for_test
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 DECLARATION = Declaration(
     # This scope opens a database; the plugin enforces this declaration.
@@ -49,9 +53,9 @@ def database(database_config):
     backend.disconnect()
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Drop and recreate the tables this directory uses, before every test.
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create this directory's table once per session when TRUNCATE is available.
 
     Some dialects cannot declare all neutral families in one table (e.g.
     ClickHouse rejects a nested Geometry inside Nullable). Where the table
@@ -59,13 +63,28 @@ def schema(database):
     """
     from rhosocial.activerecord.backend.errors import DatabaseError
 
-    fixture = NeutralTypesFixture(database.dialect)
+    fixtures = [NeutralTypesFixture(database.dialect)]
     try:
-        create_table_for_test(database, fixture.create_table, DDL)
+        teardown = create_tables_once(database, fixtures, DDL)
+    except DatabaseError as exc:
+        pytest.skip(f"dialect cannot build the neutral-types table: {exc}")
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's table before each test (TRUNCATE when available)."""
+    from rhosocial.activerecord.backend.errors import DatabaseError
+
+    try:
+        teardown = reset_tables_for_test(database, session_tables, DDL)
     except DatabaseError as exc:
         pytest.skip(f"dialect cannot build the neutral-types table: {exc}")
     yield
-    database.execute(*fixture.drop_table.to_sql(), options=DDL)
+    if teardown is not None:
+        teardown()
 
 
 @pytest.fixture
@@ -81,8 +100,6 @@ def neutral_types(database_config):
 async def async_neutral_types(database_config):
     """The async model class, configured for the test's event loop."""
     scenario, config, _name = database_config
-    await NeutralTypesFixture.async_model.configure(
-        config, scenario.async_backend_class
-    )
+    await NeutralTypesFixture.async_model.configure(config, scenario.async_backend_class)
     yield NeutralTypesFixture.async_model
     await NeutralTypesFixture.async_model.backend().disconnect()

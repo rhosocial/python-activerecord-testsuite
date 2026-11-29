@@ -2,8 +2,9 @@
 """L2 environment fixtures for the ``relation/modifiers`` minimal test set.
 
 - ``database``: one database per directory (session scope, emptied at start);
-- ``schema``: the tables this directory's files use, dropped and recreated for
-  every test (function scope), so each test starts from empty tables.
+- ``schema``: the tables emptied before every test (function scope), by TRUNCATE
+  where available or by a drop/recreate pair otherwise, so each test starts
+  from empty tables.
 
 The directory owns one fixture group: every test prepares the whole group,
 even when it only uses part of it.
@@ -22,7 +23,10 @@ from rhosocial.activerecord.testsuite.feature.query.relation.fixtures.definition
 )
 
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
-from rhosocial.activerecord.testsuite.utils.schema_setup import create_table_for_test
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 DECLARATION = Declaration(
     # This scope opens a database; the plugin enforces this declaration.
@@ -64,12 +68,20 @@ def database(database_config):
     backend.disconnect()
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Drop and recreate the tables this directory uses, before every test."""
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create this directory's tables once per session when TRUNCATE is available."""
     fixtures = [definition(database.dialect) for definition in DEFINITIONS]
-    for fixture in fixtures:
-        create_table_for_test(database, fixture.create_table, DDL)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    for fixture in reversed(fixtures):
-        database.execute(*fixture.drop_table.to_sql(), options=DDL)
+    if teardown is not None:
+        teardown()
