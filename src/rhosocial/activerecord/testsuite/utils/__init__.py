@@ -24,6 +24,7 @@ from .common import (
 
     # Convenience decorators
     requires_window_functions,
+    requires_window_frame_clause,
     requires_advanced_grouping,
     requires_cube,
     requires_rollup,
@@ -66,6 +67,7 @@ __all__ = [
 
     # Convenience decorators
     'requires_window_functions',
+    'requires_window_frame_clause',
     'requires_advanced_grouping',
     'requires_cube',
     'requires_rollup',
