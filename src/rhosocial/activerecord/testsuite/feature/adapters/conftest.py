@@ -16,6 +16,7 @@ from rhosocial.activerecord.testsuite.feature.adapters.fixtures import (
 )
 
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import create_table_for_test
 
 DECLARATION = Declaration(
     # This scope opens a database; the plugin enforces this declaration.
@@ -60,7 +61,7 @@ def schema(database):
 
     fixture = NeutralTypesFixture(database.dialect)
     try:
-        database.execute(*fixture.create_table.to_sql(), options=DDL)
+        create_table_for_test(database, fixture.create_table, DDL)
     except DatabaseError as exc:
         pytest.skip(f"dialect cannot build the neutral-types table: {exc}")
     yield

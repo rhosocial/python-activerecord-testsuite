@@ -44,6 +44,7 @@ from rhosocial.activerecord.testsuite.feature.mixins.fixtures.models import (
 )
 
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import create_table_for_test
 
 DECLARATION = Declaration(
     # This scope opens a database; the plugin enforces this declaration.
@@ -84,7 +85,7 @@ def schema(database):
     create_schema(database, BASIC_FIXTURES)
     fixtures = [definition(database.dialect) for definition in DEFINITIONS]
     for fixture in fixtures:
-        database.execute(*fixture.create_table.to_sql(), options=DDL)
+        create_table_for_test(database, fixture.create_table, DDL)
     yield
     for fixture in reversed(fixtures):
         database.execute(*fixture.drop_table.to_sql(), options=DDL)
