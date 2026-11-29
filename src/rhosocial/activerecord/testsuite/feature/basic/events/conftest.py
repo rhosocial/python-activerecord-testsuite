@@ -2,8 +2,10 @@
 """L2 environment and model fixtures for the events topic.
 
 - ``database``: one database per directory (session scope, emptied at start);
-- ``schema``: both event tables, dropped and recreated for every test
-  (function scope), so each test starts from empty tables;
+- ``session_tables``: both event tables, created once where TRUNCATE is
+  available;
+- ``schema``: the tables emptied before every test (function scope), so each
+  test starts from empty tables;
 - ``database_config``: the scenario, its connection configuration, and the
   directory database name, which the model fixtures configure against.
 
@@ -26,7 +28,10 @@ from rhosocial.activerecord.testsuite.feature.basic.events.fixtures.definitions 
 from .fixtures import resolve
 
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
-from rhosocial.activerecord.testsuite.utils.schema_setup import create_table_for_test
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 DECLARATION = Declaration(
     # This scope opens a database; the plugin enforces this declaration.
@@ -73,15 +78,23 @@ def database(database_config):
     backend.disconnect()
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Drop and recreate the tables this directory uses, before every test."""
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create this directory's tables once per session when TRUNCATE is available."""
     fixtures = [definition(database.dialect) for definition in DEFINITIONS]
-    for fixture in fixtures:
-        create_table_for_test(database, fixture.create_table, DDL)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    for fixture in reversed(fixtures):
-        database.execute(*fixture.drop_table.to_sql(), options=DDL)
+    if teardown is not None:
+        teardown()
 
 
 @pytest.fixture(name="event_model")
