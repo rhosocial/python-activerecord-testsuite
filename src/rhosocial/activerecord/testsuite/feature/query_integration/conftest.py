@@ -44,6 +44,7 @@ from rhosocial.activerecord.testsuite.feature.query_integration.fixtures.definit
     UsersDefinition,
 )
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import create_table_for_test
 
 DECLARATION = Declaration(
     uses_database=True,
@@ -95,7 +96,7 @@ def schema(database):
     """Drop and recreate the tables this directory uses, before every test."""
     fixtures = [definition(database.dialect) for definition in DEFINITIONS]
     for fixture in fixtures:
-        database.execute(*fixture.create_table.to_sql(), options=DDL)
+        create_table_for_test(database, fixture.create_table, DDL)
     yield
     for fixture in reversed(fixtures):
         database.execute(*fixture.drop_table.to_sql(), options=DDL)
