@@ -17,9 +17,8 @@ derives. A reader rebuilding an artifact then gets exactly the class the writer
 described.
 
 **A class answers one kind.** A kind names one class, and one class answers one
-kind. The exception the framework currently makes -- ``Parameter`` answering the
-payload-typed value kinds -- is reported by this rule rather than excused here:
-an undocumented alias is exactly what the claim forbids.
+kind. All values travel through the single ``parameter`` kind; there are no
+payload-typed value kinds and no kind aliases to excuse.
 
 Derivation is read from the running framework, not reimplemented: a backend may
 assign ``KIND_RESERVED`` at import time (``_value.KIND_RESERVED = ("MySQL",)``),
