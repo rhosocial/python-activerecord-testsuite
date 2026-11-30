@@ -35,7 +35,7 @@ from . import resolve
 # Migrated from the former cross-group type-helpers module.  Each group
 # owns the concepts it uses; the dialect renders them, no backend name is read.
 
-_SHORT_TEXT_LENGTH = 255
+_SHORT_TEXT_LENGTH = 191
 
 
 def _require_data_type(dialect, concept: str) -> None:

@@ -79,7 +79,7 @@ from rhosocial.activerecord.testsuite.feature.query.fixtures.models import (
 # Migrated from the former cross-group type-helpers module.  Each group
 # owns the concepts it uses; the dialect renders them, no backend name is read.
 
-_SHORT_TEXT_LENGTH = 255
+_SHORT_TEXT_LENGTH = 191
 #: Portable non-empty text used as a column DEFAULT (the empty string is not
 #: portable: some servers store it as NULL).
 PLACEHOLDER_TEXT = "-"
@@ -178,7 +178,7 @@ class Definition:
         """Text column with the portable non-empty fixture default and NOT NULL."""
         return self.column(
             name,
-            VarChar(self.dialect, 255),
+            VarChar(self.dialect, 191),
             [
                 Constraint(
                     self.dialect,
