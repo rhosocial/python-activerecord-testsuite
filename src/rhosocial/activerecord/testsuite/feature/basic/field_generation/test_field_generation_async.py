@@ -12,8 +12,11 @@ except ImportError:  # pragma: no cover - only on 3.8
 
     from typing import Optional
 
+from datetime import datetime, timezone
+
 from rhosocial.activerecord.base import UseFieldGenerator
 from rhosocial.activerecord.base.field_generation import apply_field_generators
+from rhosocial.activerecord.interface.base import ModelEvent
 from rhosocial.activerecord.field import DefaultSoftDeleteMixin, DefaultTimestampMixin
 from rhosocial.activerecord.model import AsyncActiveRecord
 from rhosocial.activerecord.types import WriteOperation
@@ -51,11 +54,28 @@ async def test_async_generator_fills_and_filters_per_operation():
     assert apply_field_generators(AsyncGenerated, row, WriteOperation.RESTORE, {}) == {"touched": "restore"}
 
 
-async def test_async_mixins_expose_generators():
+async def test_async_mixins_stamp_timestamps_from_one_event_clock():
     class Doc(DefaultTimestampMixin, DefaultSoftDeleteMixin, AsyncActiveRecord):
         __primary_key__ = "id"
         id: Optional[int] = None
 
     generators = Doc.field_generators()
-    assert generators["updated_at"].generator_for(WriteOperation.UPDATE) is not None
-    assert generators["deleted_at"].generator_for(WriteOperation.SOFT_DELETE) is not None
+    assert "created_at" not in generators
+    assert "updated_at" not in generators
+    assert "deleted_at" not in generators
+
+    doc = Doc()
+    stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    insert_data: dict = {}
+    await doc._trigger_event(ModelEvent.BEFORE_INSERT, data=insert_data, now=stamp)
+    assert insert_data["created_at"] == stamp
+    assert insert_data["updated_at"] == stamp
+
+    delete_data: dict = {}
+    await doc._trigger_event(
+        ModelEvent.BEFORE_UPDATE, data=delete_data, now=stamp,
+        operation=WriteOperation.SOFT_DELETE,
+    )
+    assert delete_data["updated_at"] == stamp
+    assert delete_data["deleted_at"] == stamp
