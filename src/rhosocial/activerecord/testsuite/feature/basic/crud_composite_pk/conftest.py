@@ -24,11 +24,12 @@ from rhosocial.activerecord.testsuite.feature.basic.fixtures import resolve
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.composite_pk_models import (
     COMPOSITE_PK_FIXTURES,
 )
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-)
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 OrderItem = resolve("OrderItem")
 AsyncOrderItem = resolve("AsyncOrderItem")
@@ -88,12 +89,23 @@ def database(database_config):
     backend.disconnect()
 
 
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create this directory's tables once per session when TRUNCATE is available."""
+    fixtures = adapt_model_fixtures(database, COMPOSITE_PK_FIXTURES)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
 @pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Drop and recreate the tables this directory uses, before every test."""
-    create_schema(database, COMPOSITE_PK_FIXTURES)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    drop_schema(database, COMPOSITE_PK_FIXTURES)
+    if teardown is not None:
+        teardown()
 
 
 @pytest.fixture(name="order_item_class")

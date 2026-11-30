@@ -16,15 +16,16 @@ import pytest
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-)
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.user_models import (
     USER_FIXTURES,
     VALIDATED_FIELD_FIXTURES,
 )
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 DECLARATION = Declaration(
     # This scope needs a prepared database; the L1 gate requests `schema`.
@@ -64,9 +65,20 @@ def database(database_config):
     backend.disconnect()
 
 
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create this directory's tables once per session when TRUNCATE is available."""
+    fixtures = adapt_model_fixtures(database, USER_FIXTURES + VALIDATED_FIELD_FIXTURES)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
 @pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Drop and recreate the tables this directory uses, before every test."""
-    create_schema(database, USER_FIXTURES + VALIDATED_FIELD_FIXTURES)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    drop_schema(database, USER_FIXTURES + VALIDATED_FIELD_FIXTURES)
+    if teardown is not None:
+        teardown()

@@ -9,8 +9,8 @@ Mirrors ``basic/crud/conftest.py``:
   state.
 
 The difference is step one of README section 9: a table whose required storage
-concept a dialect refuses is left out of ``create_schema`` instead of blowing
-up in setup.  The tests ask the same registry through ``table_reason`` /
+concept a dialect refuses is left out of the session table set instead of
+blowing up in setup.  The tests ask the same registry through ``table_reason`` /
 ``operation_reason`` and skip with the returned, named reason.
 """
 
@@ -20,11 +20,9 @@ import pytest
 
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-    table_reason,
-)
+from rhosocial.activerecord.backend.options import ExecutionOptions
+from rhosocial.activerecord.backend.schema import StatementType
+from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import table_reason
 from rhosocial.activerecord.testsuite.pytest_plugin.requirements import (
     MissingRequirementError,
 )
@@ -39,6 +37,13 @@ from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_models import
     TypedUserAnnotated,
 )
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
+    create_tables_once,
+    reset_tables_for_test,
+)
+
+DDL = ExecutionOptions(stmt_type=StatementType.DDL)
 
 DECLARATION = Declaration(
     # This scope needs a prepared database; the L1 gate requests `schema`.
@@ -76,24 +81,33 @@ def database(database_config):
     backend.disconnect()
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Create the tables a dialect can render.
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Build the dialect-renderable scalar-type tables once per session.
 
-    Not autouse: declaration-only assertions need no database and must still
-    run where a table cannot be built. A refused concept or a DDL the server
-    rejects is an answered capability gap, so the DB tests skip with a named
-    reason instead of erroring in setup.
+    A refused concept or a DDL the server rejects is an answered capability
+    gap, so the DB tests skip with a named reason instead of erroring in setup.
     """
     dialect = database.dialect
-    fixtures = TYPES_FIXTURES + MICROSECOND_FIXTURES
     try:
+        fixtures = TYPES_FIXTURES + MICROSECOND_FIXTURES
         usable = tuple(fixture for fixture in fixtures if table_reason(dialect, fixture) is None)
-        create_schema(database, usable)
+        tables = adapt_model_fixtures(database, usable)
+        teardown = create_tables_once(database, tables, DDL)
     except (MissingRequirementError, UnsupportedFeatureError, DatabaseError) as error:
         pytest.skip("{} cannot build the scalar-type tables ({})".format(dialect.name, error))
+    yield tables
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    drop_schema(database, usable)
+    if teardown is not None:
+        teardown()
 
 
 def _disconnect(model) -> None:
