@@ -45,7 +45,7 @@ from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
 #: Bounded length for comparable text; ten such columns stay inside the
 #: tightest row-width limit the suite meets (MySQL 65535 bytes at 4 B/char).
-_SHORT_TEXT_LENGTH = 255
+_SHORT_TEXT_LENGTH = 191
 
 
 def _require_data_type(dialect, concept: str) -> None:

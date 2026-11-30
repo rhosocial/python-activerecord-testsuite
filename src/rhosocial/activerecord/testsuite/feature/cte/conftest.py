@@ -135,7 +135,7 @@ class NodesDefinition(Definition):
     def columns(self):
         return [
             self.auto_pk(),
-            self.column("name", VarChar(self.dialect, 255)),
+            self.column("name", VarChar(self.dialect, 191)),
             self.column("parent_id", Int(self.dialect)),
             self.column("value", Numeric(self.dialect, 12, 4)),
             self.timestamp("created_at"),
