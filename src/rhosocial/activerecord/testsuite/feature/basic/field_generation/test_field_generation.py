@@ -13,8 +13,11 @@ except ImportError:  # pragma: no cover - only on 3.8
 
     from typing import Optional
 
+from datetime import datetime, timezone
+
 from rhosocial.activerecord.base import UseFieldGenerator
 from rhosocial.activerecord.base.field_generation import apply_field_generators
+from rhosocial.activerecord.interface.base import ModelEvent
 from rhosocial.activerecord.field import (
     DefaultSoftDeleteMixin,
     DefaultTimestampMixin,
@@ -68,19 +71,40 @@ def test_apply_generator_fills_and_filters_per_operation():
     assert restore == {"touched": "restore"}
 
 
-def test_mixins_expose_generators_for_their_fields():
+def test_mixins_stamp_timestamps_from_one_event_clock():
+    """Timestamps and the deletion marker share the event's single ``now``."""
     class Doc(DefaultTimestampMixin, DefaultSoftDeleteMixin, ActiveRecord):
         __primary_key__ = "id"
         id: Optional[int] = None
 
     generators = Doc.field_generators()
-    assert "created_at" in generators
-    assert "updated_at" in generators
-    assert "deleted_at" in generators
-    assert generators["created_at"].generator_for(WriteOperation.UPDATE) is None
-    assert generators["updated_at"].generator_for(WriteOperation.UPDATE) is not None
-    assert generators["deleted_at"].generator_for(WriteOperation.SOFT_DELETE) is not None
-    assert generators["deleted_at"].generator_for(WriteOperation.RESTORE) is not None
+    assert "created_at" not in generators
+    assert "updated_at" not in generators
+    assert "deleted_at" not in generators
+
+    doc = Doc()
+    stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    insert_data: dict = {}
+    doc._trigger_event(ModelEvent.BEFORE_INSERT, data=insert_data, now=stamp)
+    assert insert_data["created_at"] == stamp
+    assert insert_data["updated_at"] == stamp
+
+    delete_data: dict = {}
+    doc._trigger_event(
+        ModelEvent.BEFORE_UPDATE, data=delete_data, now=stamp,
+        operation=WriteOperation.SOFT_DELETE,
+    )
+    assert delete_data["updated_at"] == stamp
+    assert delete_data["deleted_at"] == stamp
+
+    restore_data: dict = {}
+    doc._trigger_event(
+        ModelEvent.BEFORE_UPDATE, data=restore_data, now=stamp,
+        operation=WriteOperation.RESTORE,
+    )
+    assert restore_data["updated_at"] == stamp
+    assert restore_data["deleted_at"] is None
 
 
 def test_uuid_pk_generator_cancels_database_identity():
