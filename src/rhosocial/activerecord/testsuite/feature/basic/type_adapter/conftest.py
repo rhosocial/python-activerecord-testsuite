@@ -2,8 +2,8 @@
 """L2 environment fixtures for the ``basic/type_adapter`` directory.
 
 Mirrors ``basic/types/conftest.py``: one database per directory, and a table
-whose required storage concept a dialect refuses is left out of
-``create_schema`` instead of blowing up in setup.  Tests ask the same registry
+whose required storage concept a dialect refuses is left out of the session
+table set instead of blowing up in setup.  Tests ask the same registry
 through ``table_reason`` / ``operation_reason`` and skip with the named reason.
 """
 
@@ -11,11 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-    table_reason,
-)
+from rhosocial.activerecord.backend.options import ExecutionOptions
+from rhosocial.activerecord.backend.schema import StatementType
+from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import table_reason
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.type_adapter_models import (
     TYPE_ADAPTER_FIXTURES,
     TYPE_ADAPTER_VARIANT_FIXTURES,
@@ -25,6 +23,11 @@ from rhosocial.activerecord.testsuite.feature.basic.fixtures.type_adapter_models
     AsyncAdapterRowAnnotated,
 )
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 DECLARATION = Declaration(
     # This scope needs a prepared database; the L1 gate requests `schema`.
@@ -36,6 +39,8 @@ DECLARATION = Declaration(
 )
 
 _ALL_FIXTURES = TYPE_ADAPTER_FIXTURES + TYPE_ADAPTER_VARIANT_FIXTURES
+
+DDL = ExecutionOptions(stmt_type=StatementType.DDL)
 
 
 def _database_name() -> str:
@@ -64,14 +69,25 @@ def database(database_config):
     backend.disconnect()
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Create only the tables this dialect can render, before every test."""
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create only the tables this dialect can render, once per session."""
     dialect = database.dialect
     usable = tuple(fixture for fixture in _ALL_FIXTURES if table_reason(dialect, fixture) is None)
-    create_schema(database, usable)
+    fixtures = adapt_model_fixtures(database, usable)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    drop_schema(database, usable)
+    if teardown is not None:
+        teardown()
 
 
 def _disconnect(model) -> None:

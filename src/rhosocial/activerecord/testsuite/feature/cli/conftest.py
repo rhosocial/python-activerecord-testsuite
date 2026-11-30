@@ -19,10 +19,6 @@ from rhosocial.activerecord.query import AsyncCTEQuery, CTEQuery
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.user_models import (
     BASIC_FIXTURES,
 )
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-)
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.models import (
     AsyncBulkUser,
     AsyncUser,
@@ -45,6 +41,7 @@ from rhosocial.activerecord.testsuite.feature.mixins.fixtures.models import (
 
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
 from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
     create_tables_once,
     reset_tables_for_test,
 )
@@ -84,8 +81,9 @@ def database(database_config):
 
 @pytest.fixture(scope="session")
 def session_tables(database):
-    """Create this directory's table once per session when TRUNCATE is available."""
+    """Create this directory's tables once per session when TRUNCATE is available."""
     fixtures = [definition(database.dialect) for definition in DEFINITIONS]
+    fixtures += list(adapt_model_fixtures(database, BASIC_FIXTURES))
     teardown = create_tables_once(database, fixtures, DDL)
     yield fixtures
     if teardown is not None:
@@ -94,17 +92,11 @@ def session_tables(database):
 
 @pytest.fixture(scope="function", autouse=True)
 def schema(database, session_tables):
-    """Reset this directory's tables before each test (TRUNCATE when available).
-
-    The basic tables keep their own create/drop pair: they are declared through
-    the basic-fixture operations, not through the self-healing CREATE.
-    """
-    create_schema(database, BASIC_FIXTURES)
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
     teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
     if teardown is not None:
         teardown()
-    drop_schema(database, BASIC_FIXTURES)
 
 
 def add_query_functions(module, user, cte_class) -> None:

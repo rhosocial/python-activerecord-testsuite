@@ -12,11 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-    table_reason,
-)
+from rhosocial.activerecord.backend.options import ExecutionOptions
+from rhosocial.activerecord.backend.schema import StatementType
+from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import table_reason
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_long_content_models import (
     LONG_CONTENT_FIXTURES,
 )
@@ -24,6 +22,13 @@ from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
 from rhosocial.activerecord.testsuite.pytest_plugin.requirements import (
     MissingRequirementError,
 )
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
+    create_tables_once,
+    reset_tables_for_test,
+)
+
+DDL = ExecutionOptions(stmt_type=StatementType.DDL)
 
 DECLARATION = Declaration(
     # This scope needs a prepared database; the L1 gate requests `schema`.
@@ -90,19 +95,26 @@ def database(database_config):
     backend.disconnect()
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Prepare ``long_rows`` for a DB test, unless the dialect refuses it.
-
-    Deliberately not autouse: declaration-only assertions need no database and
-    must still run on dialects that cannot render XML.
-    """
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Prepare ``long_rows`` once per session unless the dialect refuses it."""
     why = _unsupported_reason(database.dialect)
     if why is not None:
         pytest.skip(why)
-    create_schema(database, LONG_CONTENT_FIXTURES)
+    fixtures = adapt_model_fixtures(database, LONG_CONTENT_FIXTURES)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    drop_schema(database, LONG_CONTENT_FIXTURES)
+    if teardown is not None:
+        teardown()
 
 
 @pytest.fixture(name="long_row_class")

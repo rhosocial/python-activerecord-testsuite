@@ -1,6 +1,9 @@
 # tests/rhosocial/activerecord/testsuite/utils/test_schema_setup.py
 """Tests for the capability-driven setup used by the autouse schema fixtures."""
 
+from types import SimpleNamespace
+
+import rhosocial.activerecord.testsuite.utils.schema_setup as schema_setup
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.impl.dummy.dialect import DummyDialect
@@ -203,3 +206,87 @@ def test_session_drop_tolerates_database_error():
 
     teardown = create_tables_once(database, [fixture], "DDL")
     teardown()  # no exception
+
+
+def test_one_failed_session_drop_does_not_strand_other_tables():
+    """A refused DROP is swallowed but every other table is still attempted."""
+
+    class FailsOnFirstDrop(FakeDatabase):
+        def __init__(self, dialect):
+            super().__init__(dialect)
+            self.drop_calls = 0
+
+        def execute(self, sql, params, options=None):
+            if sql.startswith("DROP"):
+                self.drop_calls += 1
+                if self.drop_calls == 1:
+                    raise DatabaseError("timeout")
+            super().execute(sql, params, options)
+
+    dialect = CapabilityDialect(truncate=True)
+    database = FailsOnFirstDrop(dialect)
+    fixtures = []
+    for name in ("a", "b"):
+        fixture = FakeFixture(dialect)
+        fixture.create_table.table = Table(dialect, name)
+        fixture.drop_table = FakeStatement("DROP TABLE " + name)
+        fixtures.append(fixture)
+
+    teardown = create_tables_once(database, fixtures, "DDL")
+    teardown()  # no exception
+
+    assert database.drop_calls == 2
+    # Reverse order: "b" is attempted first and times out, "a" still succeeds.
+    assert [sql for sql, _, _ in database.executed if sql.startswith("DROP")] == [
+        "DROP TABLE a",
+    ]
+
+
+def test_failed_truncate_falls_back_to_idempotent_create():
+    """A TRUNCATE refused by a slow endpoint cannot leave a colliding table."""
+
+    class FailsOnTruncate(FakeDatabase):
+        def execute(self, sql, params, options=None):
+            if sql.startswith("TRUNCATE"):
+                raise DatabaseError("timeout")
+            super().execute(sql, params, options)
+
+    dialect = CapabilityDialect(truncate=True, or_replace=True)
+    database = FailsOnTruncate(dialect)
+    fixture = FakeFixture(dialect)
+
+    create_tables_once(database, [fixture], "DDL")
+    before = len(database.executed)
+    assert reset_tables_for_test(database, [fixture], "DDL") is None
+
+    assert [sql for sql, _, _ in database.executed[before:]] == ["CREATE TABLE t (id INT)"]
+    assert fixture.create_table.table_options.or_replace is True
+
+
+def test_adapt_model_fixtures_skips_projections_and_keeps_indexes(monkeypatch):
+    """Basic-feature ``TableFixture`` objects are adapted without DDL replay."""
+    create_stmt = FakeStatement("CREATE TABLE t (id INT)")
+    drop_stmt = FakeStatement("DROP TABLE t")
+    index_stmt = FakeStatement("CREATE INDEX ix_t ON t (id)")
+    monkeypatch.setattr(schema_setup, "build_create_table_statement", lambda s, d: create_stmt)
+    monkeypatch.setattr(schema_setup, "build_drop_table_statement", lambda s, d: drop_stmt)
+    monkeypatch.setattr(schema_setup, "build_create_index_statements", lambda s, d: (index_stmt,))
+
+    dialect = CapabilityDialect(truncate=True)
+    database = FakeDatabase(dialect)
+    fixtures = (
+        SimpleNamespace(source=object(), table="t"),
+        SimpleNamespace(source=None, table="a_projection"),
+    )
+
+    adapted = schema_setup.adapt_model_fixtures(database, fixtures)
+    assert len(adapted) == 1
+    assert adapted[0].create_indexes == (index_stmt,)
+
+    teardown = create_tables_once(database, adapted, "DDL")
+    assert [sql for sql, _, _ in database.executed] == [
+        "CREATE TABLE t (id INT)",
+        "CREATE INDEX ix_t ON t (id)",
+    ]
+    teardown()
+    assert database.executed[-1][0] == "DROP TABLE t"

@@ -16,10 +16,6 @@ from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 
 from rhosocial.activerecord.base.derivation import build_create_table_statement
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
-    create_schema,
-    drop_schema,
-)
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_complex_models import (
     COMPLEX_FIXTURES,
     AsyncComplexRow,
@@ -28,6 +24,11 @@ from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_complex_model
     ComplexRowAnnotated,
 )
 from rhosocial.activerecord.testsuite.pytest_plugin import Declaration
+from rhosocial.activerecord.testsuite.utils.schema_setup import (
+    adapt_model_fixtures,
+    create_tables_once,
+    reset_tables_for_test,
+)
 
 DECLARATION = Declaration(
     # This scope needs a prepared database; the L1 gate requests `schema`.
@@ -94,19 +95,30 @@ def _unsupported_reason(dialect):
     return None
 
 
-@pytest.fixture(scope="function", autouse=True)
-def schema(database):
-    """Drop and recreate the two complex tables when the dialect can build them.
+@pytest.fixture(scope="session")
+def session_tables(database):
+    """Create the two complex tables once per session when TRUNCATE is available.
 
-    Deliberately not autouse: declaration-only assertions need no database and
-    must still run on dialects that cannot render a complex concept.
+    A dialect that cannot declare them skips the group before any DDL runs,
+    naming the declaration that refused it.
     """
     why = _unsupported_reason(database.dialect)
     if why is not None:
         pytest.skip(why)
-    create_schema(database, COMPLEX_FIXTURES)
+    fixtures = adapt_model_fixtures(database, COMPLEX_FIXTURES)
+    teardown = create_tables_once(database, fixtures, DDL)
+    yield fixtures
+    if teardown is not None:
+        teardown()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def schema(database, session_tables):
+    """Reset this directory's tables before each test (TRUNCATE when available)."""
+    teardown = reset_tables_for_test(database, session_tables, DDL)
     yield
-    drop_schema(database, COMPLEX_FIXTURES)
+    if teardown is not None:
+        teardown()
 
 
 def _disconnect(model) -> None:
