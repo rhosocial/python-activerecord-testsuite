@@ -157,7 +157,7 @@ def strip_backend_class_prefix(name: str, backend: Optional[str]) -> str:
     return name
 
 
-def group_for_provider(provider: type) -> str:
+def _derive_group(provider: type) -> str:
     """Derive a stable feature-group name from the winning provider class.
 
     Generic (shared) mixins and generic protocols are grouped under ``generic:``.
@@ -217,6 +217,25 @@ def group_for_provider(provider: type) -> str:
     if not derived:
         derived = snake(class_name)
     return backend + ":" + derived
+
+
+def group_for_provider(provider: type) -> str:
+    """Derive a group name, normalising the spellings a module cannot avoid.
+
+    Two spellings are the class's role, not part of the address:
+
+    * a module spelled ``ddl_type_.py`` keeps its trailing underscore so it does
+      not shadow a builtin, but a group name is an address, not an identifier --
+      the underscore is noise;
+    * ``_mixin`` / a class's ``Mixin`` suffix says which *role* the class plays.
+      The address names the domain, so the mixin that carries a domain and the
+      protocol for that domain must land on the same group: ``returning_mixin``
+      and ``returning`` are one group, not two.
+    """
+    scope, _, name = _derive_group(provider).partition(":")
+    if name.endswith("_mixin"):
+        name = name[: -len("_mixin")]
+    return scope + ":" + name.rstrip("_")
 
 
 def resolve_dialect_class(target: str) -> type:
