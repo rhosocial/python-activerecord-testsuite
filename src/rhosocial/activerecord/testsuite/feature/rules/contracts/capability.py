@@ -28,6 +28,10 @@ import ast
 from pathlib import Path
 from typing import List, Tuple
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
+RULE_IDS = ("SW-01", "SW-02",)
+
 from .naming import source_files
 from .subject import ExpressionSubject
 

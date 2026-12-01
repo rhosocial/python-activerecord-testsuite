@@ -26,7 +26,12 @@ dynamic import whose argument is built at run time. Those are named rather than
 assumed absent.
 """
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
+RULE_IDS = ("SRC-01",)
+
+
 
 import ast
 from typing import List, Tuple

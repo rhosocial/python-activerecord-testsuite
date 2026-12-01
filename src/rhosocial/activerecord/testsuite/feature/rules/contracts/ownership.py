@@ -22,7 +22,12 @@ like some backend's: recognising it would require the knowledge the generic side
 is defined not to have.
 """
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
+RULE_IDS = ("NAM-02", "NAM-03",)
+
+
 
 from typing import List
 

@@ -11,7 +11,12 @@ The audit is static (``ast``) and follows the owner's expression and
 registration files, not its driver/connection machinery.
 """
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
+RULE_IDS = ("SRC-03",)
+
+
 
 import ast
 from typing import List

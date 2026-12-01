@@ -1,0 +1,318 @@
+# src/rhosocial/activerecord/testsuite/feature/rules/contracts/rule_ids.py
+"""The rule registry: what each rule claims, and where it is enforced.
+
+A rule is one checkable claim. Every rule has an identifier, a statement written
+in its own words, and the language facts it depends on. Nothing here names a
+backend, and nothing here cites an external model -- the identifier and the
+statement are the whole contract, so a reader never has to resolve a reference
+to learn what is being asserted.
+
+Why the identifiers exist
+-------------------------
+The same claim is enforced in more than one place: the contract module states
+it, a backend bridges that module to its own dialect, and the skill CLI reports
+it. When the three drift, the drift is silent -- each looks locally correct. A
+stable identifier is the cheapest way to make the drift visible: an annotation
+that names a rule which is not in this registry is a typo, and a registry entry
+no module annotates is either unimplemented or mis-numbered. Both are findings.
+
+Why each rule declares its language facts
+-----------------------------------------
+Some claims hold in any language: a capability group that is composed must agree
+member for member with the generic one. Others hold only because of how one
+language resolves names -- MRO linearisation, protocol membership by method
+name, class-body dictionaries. Marking the difference keeps a future backend
+from assuming a Python-only rule is universal, and keeps the shared claims
+identifiable when the Python reading layer is replaced.
+
+Status vocabulary
+-----------------
+``enforced``
+    A test asserts the rule and currently passes.
+``baseline``
+    A test asserts the rule and pins known violations by name. New violations
+    fail; clearing an entry requires editing the baseline by hand, so a fix
+    cannot silently change the score.
+``unimplemented``
+    The claim is stated, no test asserts it yet. The entry exists so the gap is
+    visible rather than implied by absence.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, NamedTuple, Tuple
+
+
+class Rule(NamedTuple):
+    """One checkable claim, its language facts, and its enforcement state."""
+
+    identifier: str
+    statement: str
+    language_facts: Tuple[str, ...]
+    status: str
+    enforced_by: Tuple[str, ...]
+
+
+#: Claims that hold in any language: they constrain what a capability group is
+#: and what composition means, not how a particular language resolves names.
+LANGUAGE_NEUTRAL: Tuple[str, ...] = ("language-neutral",)
+
+#: Facts that exist only in Python. A backend in another language replaces the
+#: reading layer, not the claims marked language-neutral.
+_MRO = "MRO linearisation (C3)"
+_PROTOCOL_ISINSTANCE = "isinstance on a runtime-checkable Protocol"
+_INSPECT = "inspect.signature / Parameter.kind"
+_CLASS_DICT = "class __dict__ and __module__"
+_SOURCE_TEXT = "source text (ast.parse)"
+
+#: The registry. Order is presentation order, not precedence.
+RULES: Tuple[Rule, ...] = (
+    # -- group identity and composition ------------------------------------
+    Rule(
+        "GRP-01",
+        "A capability member is identified by group, name, role and the "
+        "expression class its parameter addresses; one address is one member, "
+        "so the same name in two groups is one repeated declaration rather than "
+        "two same-named members. The expression class is read from the "
+        "parameter's annotation -- the parameter's *name* carries no identity, "
+        "as 29 SQLite formatters all take one called ``data_type`` and each "
+        "addresses a different class -- and a member annotated with the shared "
+        "base is reported as under-specified rather than as colliding.",
+        LANGUAGE_NEUTRAL,
+        "enforced",
+        (
+            "core-not-mirrored::test_member_identity.py::"
+            "test_one_address_is_one_member",
+        ),
+    ),
+    Rule(
+        "GRP-02",
+        "A composed generic group agrees with the specific one member for "
+        "member: nothing is lost, nothing is added, nothing changes identity.",
+        LANGUAGE_NEUTRAL,
+        "enforced",
+        (
+            "core-not-mirrored::test_group_member_contract.py",
+        ),
+    ),
+    Rule(
+        "GRP-03",
+        "An un-composed generic group is inaccessible from anywhere in the "
+        "specific partition: its members may not be borrowed into a "
+        "specific-owned group, nor smuggled into an already composed generic "
+        "group. The check scans specific class bodies, which covers the first "
+        "half; the second half needs the resolved surface and is ``GRP-04``.",
+        LANGUAGE_NEUTRAL,
+        "baseline",
+        ("core-not-mirrored::test_uncomposed_group_inaccessible.py::"
+         "SQLITE_BORROWING_BASELINE",),
+    ),
+    Rule(
+        "GRP-04",
+        "The groups a specific dialect lacks are exactly the groups it may not "
+        "borrow from, which is what keeps 'absent' and 'refused' distinguishable. "
+        "Judged per group: an un-composed group must be empty on the resolved "
+        "surface, not merely absent from the classes this repository owns.",
+        LANGUAGE_NEUTRAL,
+        "enforced",
+        (
+            "core-not-mirrored::test_uncomposed_group_inaccessible.py::"
+            "test_uncomposed_group_is_empty_on_the_resolved_surface",
+        ),
+    ),
+    Rule(
+        "GRP-05",
+        "An override changes the implementation, never the identity. Because "
+        "the parameter shape is fixed by the role -- a switch takes no argument "
+        "and a validator follows the formatter that uses it -- an override that "
+        "changes the signature has changed the identity.",
+        (_INSPECT,),
+        "baseline",
+        (
+            "core-not-mirrored::test_group_member_contract.py",
+        ),
+    ),
+    Rule(
+        "GRP-06",
+        "Group naming separates the shared vocabulary from one backend's "
+        "proprietary vocabulary: a provider under the generic dialect package "
+        "groups as generic:<group>, a provider under an implementation package "
+        "groups as <backend>:<group>, and no dialect may group shared "
+        "vocabulary under core:.",
+        (_CLASS_DICT,),
+        "baseline",
+        ("core-not-mirrored::test_capability_group_naming.py",),
+    ),
+    Rule(
+        "GRP-07",
+        "A generic class that a dialect composes contributes every public "
+        "member it declares; a partial group means the dialect never opted in, "
+        "not that it opted in selectively.",
+        (_MRO,),
+        "enforced",
+        (
+            "core-not-mirrored::test_group_member_contract.py",
+        ),
+    ),
+    Rule(
+        "GRP-08",
+        "A specific class may not reuse a generic member name unless the "
+        "generic class declaring it is composed. Borrowing the name without "
+        "the group makes 'the dialect answers yes' and 'the dialect has no such "
+        "group' true at the same time, which is the case a membership check "
+        "cannot see.",
+        (_MRO, _PROTOCOL_ISINSTANCE),
+        "baseline",
+        (
+            "core-not-mirrored::test_group_member_contract.py",
+        ),
+    ),
+    Rule(
+        "GRP-09",
+        "A member no composed generic class declares is an additional "
+        "capability and must resolve to the concrete backend's own group, never "
+        "into a generic group.",
+        (_CLASS_DICT,),
+        "enforced",
+        (
+            "core-not-mirrored::test_group_member_contract.py",
+        ),
+    ),
+    # -- resolution ---------------------------------------------------------
+    Rule(
+        "RSV-01",
+        "One member is declared by at most one specific class in a dialect. "
+        "Several declarers make the winner an accident of ordering that the "
+        "capability layer reports as agreement.",
+        (_MRO,),
+        "baseline",
+        ("core-not-mirrored::test_member_resolution.py::SQLITE_RSV01_BASELINE",),
+    ),
+    Rule(
+        "RSV-02",
+        "One member does not span several generic groups. Several declarers in "
+        "different groups is not a naming collision but a contradiction: the "
+        "same component cannot be in two disjoint subsets.",
+        (_MRO,),
+        "baseline",
+        ("core-not-mirrored::test_member_resolution.py::SQLITE_RSV02_KNOWN_PAIRS",),
+    ),
+    Rule(
+        "RSV-03",
+        "The effective provider of a member is decided by the linear order "
+        "alone, so two dialects that resolve the same name agree on which "
+        "declaration is in force.",
+        (_MRO,),
+        "enforced",
+        (
+            "core-not-mirrored::test_member_resolution.py::"
+            "test_resolution_returns_exactly_one_provider_per_member",
+        ),
+    ),
+    # -- capability switch discipline --------------------------------------
+    Rule(
+        "SW-01",
+        "A capability switch answers a question about the dialect, so it takes "
+        "no argument. A switch that takes a parameter is a policy decision in "
+        "disguise: the caller would have to know the value it exists to supply.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/capability.py::test_capability_switches_take_no_arguments",),
+    ),
+    # ``baseline`` rather than ``enforced``: the claim is asserted and passes,
+    # but nothing yet reads the module's ``RULE_IDS`` annotation back, and the
+    # registry check that would catch that gap is what is still being fixed.
+    Rule(
+        "SW-02",
+        "A capability is consulted while formatting, not while constructing. A "
+        "constructor that asks has already decided for a dialect it was never "
+        "given, and that decision is invisible to a caller that swaps dialects "
+        "later.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        (
+            "contracts/capability.py::"
+            "test_capabilities_are_read_when_formatting_not_before",
+        ),
+    ),
+    # -- expression namespace ----------------------------------------------
+    Rule(
+        "NAM-01",
+        "An expression node lives in the subject's expression namespace and "
+        "nowhere else in its trees; a node declared elsewhere has no separator "
+        "between it and the rest of the tree.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/naming.py",),
+    ),
+    Rule(
+        "NAM-02",
+        "The side that owns proprietary vocabulary writes its own name in front "
+        "of every node it declares, and never reuses a shared expression name.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/ownership.py",),
+    ),
+    Rule(
+        "NAM-03",
+        "A generic-side name that merely looks like some backend's is not "
+        "recognised as that backend's: the generic side is defined not to know "
+        "one exists.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/ownership.py",),
+    ),
+    # -- source-shape discipline -------------------------------------------
+    Rule(
+        "SRC-01",
+        "Imports run one way: the generic side never names an implementation "
+        "package, and every import into one is foreign.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/imports.py",),
+    ),
+    Rule(
+        "SRC-02",
+        "No global statement anywhere in the backend tree.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/retired.py",),
+    ),
+    Rule(
+        "SRC-03",
+        "No dynamic identity lookup in a backend expression tree.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/explicit.py",),
+    ),
+    Rule(
+        "SRC-04",
+        "Validation checks observe the dialect as it is; a check that "
+        "monkeypatches the subject under test asserts against a dialect that "
+        "no caller will ever run.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/monkeypatch.py",),
+    ),
+    # -- reporting ----------------------------------------------------------
+    Rule(
+        "RPT-01",
+        "Group-level reporting partitions the shared groups into equal and "
+        "different, covering each exactly once and never listing a key the diff "
+        "did not compute.",
+        LANGUAGE_NEUTRAL,
+        "baseline",
+        ("core-not-mirrored::test_dialect_diff_group_reporting.py",),
+    ),
+)
+
+#: Every identifier, for membership checks.
+IDENTIFIERS: Tuple[str, ...] = tuple(rule.identifier for rule in RULES)
+
+#: Identifier to rule, for annotation checks.
+BY_IDENTIFIER: Dict[str, Rule] = {rule.identifier: rule for rule in RULES}
+
+#: Rules with no enforcement yet, as a ready-made gap list.
+UNIMPLEMENTED: Tuple[str, ...] = tuple(
+    rule.identifier for rule in RULES if rule.status == "unimplemented"
+)

@@ -41,7 +41,12 @@ on the generic side -- a name that merely looks like some backend's, since
 recognising it would require the knowledge this side is defined not to have.
 """
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
+RULE_IDS = ("NAM-01",)
+
+
 
 import ast
 from pathlib import Path
