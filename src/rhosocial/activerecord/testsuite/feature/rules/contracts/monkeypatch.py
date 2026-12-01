@@ -15,7 +15,12 @@ direct attribute assignment to one. Other monkeypatch uses (DB connections,
 clock, filesystem) are out of scope and are not reported.
 """
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
+RULE_IDS = ("SRC-04",)
+
+
 
 import ast
 from pathlib import Path
