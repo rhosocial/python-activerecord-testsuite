@@ -235,6 +235,116 @@ RULES: Tuple[Rule, ...] = (
             "test_capabilities_are_read_when_formatting_not_before",
         ),
     ),
+    # -- master gate --------------------------------------------------------
+    #
+    # The migration baseline holds these claims. Every group is being classified
+    # in parallel with the framework change, so the rules assert today's state
+    # and fail on a new violation rather than claiming the surface is already
+    # conformant. ``MG-08``/``MG-09``/``MG-10`` keep their run-time half
+    # (snapshot fields, four answers, composition) in the core mechanism tests;
+    # only the statically checkable half is claimed here.
+    Rule(
+        "MG-01",
+        "Every capability group states whether it is gated, explicitly ungated "
+        "or a container; a group that states none of these is a finding, not "
+        "'no gate', because a silent absence cannot be told from a decision "
+        "nobody recorded.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        (
+            "contracts/capability.py::"
+            "test_every_capability_group_declares_a_gate_or_container",
+        ),
+    ),
+    Rule(
+        "MG-02",
+        "Gate discovery is direct: the switch and gate validator are written "
+        "down in the group, never fetched with ``getattr`` or assembled from a "
+        "string at run time, and a formatter goes through the validator rather "
+        "than calling the gate switch itself.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/capability.py::test_gate_discovery_is_direct_not_dynamic",),
+    ),
+    Rule(
+        "MG-03",
+        "A gated group declares at most one parameterless gate switch, and a "
+        "gate validator that lives in the same group and reads that switch. A "
+        "switch with arguments is a policy decision in disguise, and a validator "
+        "reading another switch does not gate this group.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/capability.py::test_gate_switch_and_validator_live_in_the_group",),
+    ),
+    Rule(
+        "MG-04",
+        "Gate coverage is complete: every formatter a gated group declares calls "
+        "the group's gate validator before it spells anything, so a closed gate "
+        "leaves no formatter that can still render the unsupported form.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/capability.py::test_every_formatter_goes_through_the_gate",),
+    ),
+    Rule(
+        "MG-05",
+        "A container holds members belonging to finer domains and answers no "
+        "single capability question, so it declares neither a gate marker nor a "
+        "gate validator.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/capability.py::test_a_container_declares_no_gate",),
+    ),
+    Rule(
+        "MG-06",
+        "A gate member is declared once, by the group whose address it spells: "
+        "no same-named pseudo-gate, alias or cross-group borrowing, keyed by the "
+        "provider's module path together with the group id.",
+        (_SOURCE_TEXT, _CLASS_DICT),
+        "baseline",
+        ("contracts/capability.py::test_no_pseudo_gate_outside_the_owning_group",),
+    ),
+    Rule(
+        "MG-07",
+        "A backend may override the gate switch, and the group's gate validator "
+        "then reads the override because the call is a direct attribute read on "
+        "``self``. A class that redefines the validator without reading the "
+        "switch has bypassed the group's gate.",
+        (_SOURCE_TEXT, _MRO),
+        "baseline",
+        ("contracts/capability.py::test_an_override_keeps_the_group_gate",),
+    ),
+    Rule(
+        "MG-08",
+        "The marker fields are declarations, not computations: a gate is "
+        "``True``, a non-empty validator name or ``False``, a group id is a "
+        "non-empty string, and a kind is a known literal, all written in the "
+        "class body. The snapshot fields and the four answers they feed are "
+        "asserted by the core mechanism tests, not here.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/capability.py::test_gate_markers_are_literals",),
+    ),
+    Rule(
+        "MG-09",
+        "Group identity and classification agree: an explicit group id is a "
+        "stable lower-case address rather than a display label, and one group "
+        "does not declare both a gate and an ungated or container decision. The "
+        "group vocabulary decisions themselves are asserted where each backend "
+        "lives.",
+        (_SOURCE_TEXT, _CLASS_DICT),
+        "baseline",
+        ("contracts/capability.py::test_group_identity_and_classification_agree",),
+    ),
+    Rule(
+        "MG-10",
+        "Whether a group is present is decided by declaration and composition, "
+        "never by a shape test: no ``hasattr``/``getattr`` probe for a capability "
+        "member and no ``isinstance`` of a dialect against a capability protocol "
+        "or mixin.",
+        (_SOURCE_TEXT, _MRO, _PROTOCOL_ISINSTANCE),
+        "baseline",
+        ("contracts/capability.py::test_no_shape_test_decides_a_group",),
+    ),
     # -- expression namespace ----------------------------------------------
     Rule(
         "NAM-01",
