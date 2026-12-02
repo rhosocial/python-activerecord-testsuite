@@ -208,12 +208,28 @@ def _derive_group(provider: type) -> str:
             directory = remainder.split(".")[:-1]
             if len(directory) > 1:
                 return GENERIC_GROUP_PREFIX + ":" + "_".join(directory)
-            return GENERIC_GROUP_PREFIX + ":" + snake(class_name)
+            # A protocol whose leaf sits directly in a domain directory is that
+            # domain's single object, and the directory names it. Reading the
+            # class name instead would spell the group from a camel-case
+            # decomposition, which splits a name the language spells as one
+            # word: DateTimeSupport becomes date_time while the module and type
+            # beside it say datetime. The module leaf is the domain's own
+            # spelling, so it is what the group is read from.
+            leaf = strip_suffix(remainder.rsplit(".", 1)[-1], "_support")
+            return GENERIC_GROUP_PREFIX + ":" + leaf
         if module == "rhosocial.activerecord.backend.dialect.base":
             return GENERIC_GROUP_PREFIX + ":base"
         return GENERIC_GROUP_PREFIX + ":" + snake(class_name)
 
-    derived = snake(strip_backend_class_prefix(class_name, backend))
+    # The implementation package spells its own groups in its module names, so
+    # the leaf is read from the path: a camel-case class decomposition splits a
+    # name the language spells as one word, and the same class can be reached
+    # through several modules. The class name is the fallback for a provider
+    # whose module carries no spelling of its own.
+    leaf = (provider.__module__ or "").rsplit(".", 1)[-1]
+    derived = strip_suffix(strip_suffix(leaf, "_mixin"), "_support")
+    if not derived:
+        derived = snake(strip_backend_class_prefix(class_name, backend))
     if not derived:
         derived = snake(class_name)
     return backend + ":" + derived
@@ -319,9 +335,33 @@ NON_GROUP_MODULES = (
     "rhosocial.activerecord.backend.dialect.exceptions",
 )
 
-#: Directories holding name and identifier formatters. They render an identifier;
-#: they do not answer a capability question, so they are not a functional domain.
+#: Directories and module names holding name and identifier formatters. They
+#: render an identifier; they do not answer a capability question, so they are not
+#: a functional domain.
 NAME_OBJECT_MARKERS = (".protocols.object.", ".mixins.object_")
+
+
+def _is_name_object(provider: type) -> bool:
+    """Whether this provider carries names or identifiers rather than a capability.
+
+    A name object spells its role in its own name whichever directory it lives in:
+    ``object_table_name``, ``TableNameMixin``, ``routine_object_mixin``,
+    ``TypeObjectSupport``. Strip the role suffix -- ``Mixin``/``Support`` for a
+    class, ``_mixin``/``_support`` for a module -- and what is left ends with
+    ``_object``.
+
+    The path marker alone is not enough: ``mixins/routine_object_mixin.py`` does not
+    sit under ``object/``, and its members are spelled ``format_*`` exactly like a
+    capability member's.
+    """
+    module_leaf = (provider.__module__ or "").rsplit(".", 1)[-1]
+    spellings = [module_leaf, strip_suffix(provider.__name__, "Mixin")]
+    for spelling in spellings:
+        for suffix in ("_mixin", "_support"):
+            spelling = strip_suffix(spelling, suffix)
+        if spelling.endswith("_object"):
+            return True
+    return False
 
 
 def is_capability_domain(provider: type) -> bool:
@@ -330,20 +370,21 @@ def is_capability_domain(provider: type) -> bool:
     Three shapes are not capability domains and must never appear as groups:
 
     * the base class and the exception classes -- language structure, not a domain;
-    * name and identifier formatters under ``protocols/object/`` or
-      ``mixins/object_*`` -- they render a name, they answer no capability
-      question, and they are one member each;
+    * name and identifier formatters, wherever they sit -- they render a name, they
+      answer no capability question, and they are one member each;
     * a provider with no capability member at all, which never forms a group
       anyway.
 
-    The test is by path, never by member spelling: a name formatter is spelled
-    ``format_*`` and so looks exactly like a capability member. Only the
-    directory says which one it is.
+    The test is by path and by the provider's own name, never by member spelling:
+    a name formatter is spelled ``format_*`` and so looks exactly like a capability
+    member. Only the shape of the declaration says which one it is.
     """
     module = provider.__module__ or ""
     for candidate in NON_GROUP_MODULES:
         if module == candidate or module.startswith(candidate + "."):
             return False
+    if _is_name_object(provider):
+        return False
     for marker in NAME_OBJECT_MARKERS:
         if marker in module:
             return False
