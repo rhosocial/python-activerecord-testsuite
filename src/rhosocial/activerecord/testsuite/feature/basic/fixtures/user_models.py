@@ -16,7 +16,17 @@ from typing import Optional, Type, Literal, Any, Dict, List
 from pydantic import EmailStr, Field, field_validator, model_validator
 
 from rhosocial.activerecord.backend.type_adapter import BaseSQLTypeAdapter
-from rhosocial.activerecord.base.fields import UseAdapter, UseColumn, UseSqlType
+from rhosocial.activerecord.backend.expression import BinaryExpression, Column, Parameter
+from rhosocial.activerecord.backend.expression.statements import (
+    ColumnGeneratedConstraint,
+    GeneratedColumnType,
+)
+from rhosocial.activerecord.base.fields import (
+    UseAdapter,
+    UseColumn,
+    UseGeneratedColumn,
+    UseSqlType,
+)
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.backend.errors import ValidationError
@@ -66,9 +76,7 @@ class User(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     c: ClassVar[FieldProxy] = FieldProxy()
 
     # The IntegerPKMixin is expected to handle the `id` field.
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: str
     email: EmailStr
     age: Optional[int] = Field(..., ge=0, le=100)
@@ -86,9 +94,7 @@ class AsyncUser(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
     c: ClassVar[FieldProxy] = FieldProxy()
 
     # The IntegerPKMixin is expected to handle the `id` field.
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: str
     email: EmailStr
     age: Optional[int] = Field(..., ge=0, le=100)
@@ -108,9 +114,7 @@ class ValidatedFieldUser(IntegerPKMixin, ActiveRecord):
 
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: str
     email: EmailStr
     age: Optional[int] = None
@@ -151,9 +155,7 @@ class AsyncValidatedFieldUser(IntegerPKMixin, AsyncActiveRecord):
 
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: str
     email: EmailStr
     age: Optional[int] = None
@@ -189,9 +191,7 @@ class ValidatedUser(IntegerPKMixin, ActiveRecord):
     def table_name(cls):
         return "validated_users"
 
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: str = Field(..., min_length=3, max_length=50)
     email: EmailStr
     age: Optional[int] = Field(None, ge=0, le=150)
@@ -221,9 +221,7 @@ class AsyncValidatedUser(IntegerPKMixin, AsyncActiveRecord):
 
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: str = Field(..., min_length=3, max_length=50)
     email: EmailStr
     age: Optional[int] = Field(None, ge=0, le=150)
@@ -472,7 +470,9 @@ class ColumnMappingModel(ActiveRecord):
         return "column_mapping_items"
 
     # Primary key defaults to 'id'. item_id attribute maps to this 'id' column.
-    item_id: Annotated[Optional[int], UseSqlType(IntegerType()), UseColumn("id")] = Field(default=None)
+    item_id: Annotated[Optional[int], UseSqlType(IntegerType()), UseColumn("id")] = Field(
+        default=None
+    )
     name: str  # Default mapping
     item_count: Annotated[int, UseColumn("item_total")]  # Mapped to 'item_total'
     notes: Annotated[
@@ -494,7 +494,9 @@ class AsyncColumnMappingModel(AsyncActiveRecord):
     c: ClassVar[FieldProxy] = FieldProxy()
 
     # Primary key defaults to 'id'. item_id attribute maps to this 'id' column.
-    item_id: Annotated[Optional[int], UseSqlType(IntegerType()), UseColumn("id")] = Field(default=None)
+    item_id: Annotated[Optional[int], UseSqlType(IntegerType()), UseColumn("id")] = Field(
+        default=None
+    )
     name: str  # Default mapping
     item_count: Annotated[int, UseColumn("item_total")]  # Mapped to 'item_total'
     notes: Annotated[
@@ -687,6 +689,40 @@ class AsyncBulkUser(IntegerPKMixin, AsyncActiveRecord):
     email: Optional[str] = None
 
 
+def _generated_doubled(dialect):
+    """A stored generated column expression: ``doubled = base * 2``."""
+    return ColumnGeneratedConstraint(
+        dialect,
+        BinaryExpression(
+            dialect,
+            "*",
+            Column(dialect, "base"),
+            Parameter(dialect, 2, inline=True),
+        ),
+        storage_type=GeneratedColumnType.STORED,
+    )
+
+
+class GeneratedSnapshotUser(IntegerPKMixin, ActiveRecord):
+    """A row with a stored generated column for the delete-snapshot contract."""
+
+    @classmethod
+    def table_name(cls):
+        return "snapshot_generated_users"
+
+    __table_generated_columns__ = ("doubled",)
+
+    c: ClassVar[FieldProxy] = FieldProxy()
+
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
+    base: Annotated[int, UseSqlType(IntegerType())]
+    doubled: Annotated[
+        int,
+        UseSqlType(IntegerType()),
+        UseGeneratedColumn(_generated_doubled),
+    ] = 0
+
+
 class UserDdl(IntegerPKMixin, ActiveRecord):
     """DDL source for ``users``: the columns the mapped projections write.
 
@@ -699,9 +735,7 @@ class UserDdl(IntegerPKMixin, ActiveRecord):
     def table_name(cls):
         return "users"
 
-    id: Annotated[
-        Optional[int], UseSqlType(IntegerType())
-    ] = None
+    id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     username: Annotated[str, SQL_NULLABLE]
     email: Annotated[str, SQL_NULLABLE]
     age: Optional[int] = None
