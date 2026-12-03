@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 
-from rhosocial.activerecord.backend.errors import QueryError
+from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
@@ -206,7 +206,7 @@ class TestGeneratedColumnSnapshot:
                 drop = build_drop_table_statement(GeneratedSnapshotUser, backend.dialect)
                 backend.execute(*create.to_sql(), options=DDL)
                 created = True
-            except (QueryError, UnsupportedFeatureError) as exc:
+            except (DatabaseError, UnsupportedFeatureError) as exc:
                 pytest.skip(
                     f"{getattr(dialect, 'name', 'this dialect')} cannot create "
                     f"the generated-column table: {exc}"
@@ -223,7 +223,7 @@ class TestGeneratedColumnSnapshot:
                 assert snapshot is not None
                 assert snapshot.fields["base"] == 7
                 assert snapshot.fields["doubled"] == 14
-            except (QueryError, UnsupportedFeatureError) as exc:
+            except (DatabaseError, UnsupportedFeatureError) as exc:
                 pytest.skip(
                     f"{getattr(dialect, 'name', 'this dialect')} cannot read "
                     f"the generated column: {exc}"
