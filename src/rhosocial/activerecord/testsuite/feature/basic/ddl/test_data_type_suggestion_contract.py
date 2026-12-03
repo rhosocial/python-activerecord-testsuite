@@ -8,7 +8,7 @@ Two tables sit behind a bare field's declaration:
   writes only a Python type always has a declaration, so every entry is
   answered with a ``DataType`` the dialect can spell -- ``None`` is not an
   answer here.
-* ``suggest_extra_data_types()`` answers the backend's **own** value classes
+* ``suggest_specific_data_types()`` answers the backend's **own** value classes
   (a hstore, an SDO geometry, an interval wrapper). Its key space is the
   backend's, which is why it may not overlap the framework list: an overlap
   would make "the framework answers this" and "this backend answers this"
@@ -17,7 +17,7 @@ Two tables sit behind a bare field's declaration:
 Each call returns a fresh dict: the values are the dialect's read-only
 templates, and a caller binds a rendering on a copy of the entry it uses.
 
-The third obligation for an extra entry -- that its key has an adapter, so a
+The third obligation for a specific entry -- that its key has an adapter, so a
 written value comes back -- is asserted in the backend's own suite, where the
 adapter registry is reachable from a backend fixture.
 """
@@ -74,16 +74,16 @@ def test_each_call_returns_a_new_table(ddl_dialect):
     assert first == second
 
 
-def test_the_extra_table_is_disjoint_from_the_framework_list(ddl_dialect):
+def test_the_specific_table_is_disjoint_from_the_framework_list(ddl_dialect):
     """The backend's own keys are its own; the framework list is not theirs to
     answer again."""
-    extras: Any = ddl_dialect.suggest_extra_data_types().table
+    specifics: Any = ddl_dialect.suggest_specific_data_types().table
 
-    assert set(extras).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
+    assert set(specifics).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
 
 
-def test_every_extra_answer_is_a_renderable_declaration(ddl_dialect):
-    for entry, suggestion in ddl_dialect.suggest_extra_data_types().table.items():
+def test_every_specific_answer_is_a_renderable_declaration(ddl_dialect):
+    for entry, suggestion in ddl_dialect.suggest_specific_data_types().table.items():
         assert suggestion is not None, (
             f"{type(ddl_dialect).__name__} declares {getattr(entry, '__name__', entry)!r} "
             f"as an own value class but suggests no declaration for it"
@@ -91,9 +91,9 @@ def test_every_extra_answer_is_a_renderable_declaration(ddl_dialect):
         ddl_dialect.format_data_type(suggestion)
 
 
-def test_the_extra_table_is_consistent_across_calls(ddl_dialect):
-    first = ddl_dialect.suggest_extra_data_types().table
-    second = ddl_dialect.suggest_extra_data_types().table
+def test_the_specific_table_is_consistent_across_calls(ddl_dialect):
+    first = ddl_dialect.suggest_specific_data_types().table
+    second = ddl_dialect.suggest_specific_data_types().table
 
     assert first is not second
     assert first == second
@@ -115,13 +115,13 @@ def test_column_type_table_covers_every_framework_type_if_supported(ddl_dialect)
     assert not [e for e in FRAMEWORK_PYTHON_TYPES if e not in table]
 
 
-def test_column_type_extra_table_is_disjoint_if_supported(ddl_dialect):
+def test_column_type_specific_table_is_disjoint_if_supported(ddl_dialect):
     from rhosocial.activerecord.backend.suggestion.protocols import ColumnTypeSuggestionSupport
 
     if not isinstance(ddl_dialect, ColumnTypeSuggestionSupport):
         pytest.skip("dialect has no column-type suggestion protocol")
-    extras = ddl_dialect.suggest_extra_column_types().table
-    assert set(extras).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
+    specifics = ddl_dialect.suggest_specific_column_types().table
+    assert set(specifics).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
 
 
 def test_adapter_suggestion_table_is_sparse_and_fresh_if_supported(database):
@@ -140,13 +140,13 @@ def test_adapter_suggestion_table_is_sparse_and_fresh_if_supported(database):
     assert native.isdisjoint(set(table))
 
 
-def test_adapter_extra_table_is_disjoint_if_supported(database):
+def test_adapter_specific_table_is_disjoint_if_supported(database):
     from rhosocial.activerecord.backend.suggestion.protocols import DataAdapterSuggestionSupport
 
     if not isinstance(database, DataAdapterSuggestionSupport):
         pytest.skip("backend has no data-adapter suggestion protocol")
-    extras = database.suggest_extra_data_adapters().table
-    assert set(extras).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
+    specifics = database.suggest_specific_data_adapters().table
+    assert set(specifics).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
 
 
 # ---------------------------------------------------------------------------
@@ -160,9 +160,12 @@ def test_adapter_extra_table_is_disjoint_if_supported(database):
 
 _SUGGESTION_MODULES = (
     "column_type_suggestion",
-    "substitute_type_suggestion",
+    "specific_column_type_suggestion",
     "data_adapter_suggestion",
-    "extra_data_adapter_suggestion",
+    "specific_data_adapter_suggestion",
+    "substitute_type_suggestion",
+    "data_type_suggestion",
+    "specific_data_type_suggestion",
 )
 
 
@@ -183,8 +186,8 @@ def _suggestion_package(obj: Any) -> str:
     return f"{_impl_package(obj)}.suggestion"
 
 
-def test_the_four_suggestion_modules_exist(ddl_dialect):
-    """The four answers sit in their own modules, all under the one namespace."""
+def test_the_seven_suggestion_modules_exist(ddl_dialect):
+    """The seven answers sit in their own modules, all under the one namespace."""
     package = _suggestion_package(ddl_dialect)
     missing = []
     for name in _SUGGESTION_MODULES:
@@ -206,18 +209,24 @@ def test_column_type_methods_live_in_the_suggestion_package(ddl_dialect):
 
     if not isinstance(ddl_dialect, ColumnTypeSuggestionSupport):
         pytest.skip("dialect has no column-type suggestion protocol")
-    expected = f"{_suggestion_package(ddl_dialect)}.column_type_suggestion"
+    package = _suggestion_package(ddl_dialect)
+    expected = {
+        "suggest_column_types": f"{package}.column_type_suggestion",
+        "suggest_specific_column_types": f"{package}.specific_column_type_suggestion",
+    }
     methods = {
         "suggest_column_types": type(ddl_dialect).suggest_column_types,
-        "suggest_extra_column_types": type(ddl_dialect).suggest_extra_column_types,
+        "suggest_specific_column_types": type(ddl_dialect).suggest_specific_column_types,
     }
     misplaced = {
-        name: method.__module__ for name, method in methods.items() if method.__module__ != expected
+        name: method.__module__
+        for name, method in methods.items()
+        if method.__module__ != expected[name]
     }
     assert not misplaced, (
         f"{type(ddl_dialect).__name__} answers column-type suggestions outside "
-        f"{expected}: {misplaced}. The answer is a value; its home is the "
-        f"suggestion namespace, not the dialect or the table it reads."
+        f"their owning modules: {misplaced}. Each family keeps its own module "
+        f"in {package}."
     )
 
 
@@ -235,6 +244,32 @@ def test_substitute_type_method_lives_in_the_suggestion_package(ddl_dialect):
     )
 
 
+def test_data_type_methods_live_in_their_suggestion_modules(ddl_dialect):
+    from rhosocial.activerecord.backend.suggestion.protocols import DataTypeSuggestionSupport
+
+    if not isinstance(ddl_dialect, DataTypeSuggestionSupport):
+        pytest.skip("dialect has no data-type suggestion protocol")
+    package = _suggestion_package(ddl_dialect)
+    expected = {
+        "suggest_data_types": f"{package}.data_type_suggestion",
+        "suggest_specific_data_types": f"{package}.specific_data_type_suggestion",
+    }
+    methods = {
+        "suggest_data_types": type(ddl_dialect).suggest_data_types,
+        "suggest_specific_data_types": type(ddl_dialect).suggest_specific_data_types,
+    }
+    misplaced = {
+        name: method.__module__
+        for name, method in methods.items()
+        if method.__module__ != expected[name]
+    }
+    assert not misplaced, (
+        f"{type(ddl_dialect).__name__} answers data-type suggestions outside "
+        f"their owning modules: {misplaced}. Each family keeps its own module "
+        f"in {package}."
+    )
+
+
 def test_adapter_methods_live_in_their_suggestion_modules(database):
     from rhosocial.activerecord.backend.suggestion.protocols import DataAdapterSuggestionSupport
 
@@ -243,11 +278,11 @@ def test_adapter_methods_live_in_their_suggestion_modules(database):
     package = _suggestion_package(database)
     expected = {
         "suggest_data_adapters": f"{package}.data_adapter_suggestion",
-        "suggest_extra_data_adapters": f"{package}.extra_data_adapter_suggestion",
+        "suggest_specific_data_adapters": f"{package}.specific_data_adapter_suggestion",
     }
     methods = {
         "suggest_data_adapters": type(database).suggest_data_adapters,
-        "suggest_extra_data_adapters": type(database).suggest_extra_data_adapters,
+        "suggest_specific_data_adapters": type(database).suggest_specific_data_adapters,
     }
     misplaced = {
         name: method.__module__
@@ -267,8 +302,10 @@ def test_suggestions_return_core_dataclasses_and_fresh_tables(ddl_dialect, datab
     from rhosocial.activerecord.backend.suggestion.definitions import (
         ColumnTypeSuggestion,
         DataAdapterSuggestion,
-        ExtraColumnTypeSuggestion,
-        ExtraDataAdapterSuggestion,
+        DataTypeSuggestion,
+        SpecificColumnTypeSuggestion,
+        SpecificDataAdapterSuggestion,
+        SpecificDataTypeSuggestion,
         SubstituteTypeSuggestion,
     )
     from rhosocial.activerecord.backend.suggestion.protocols import (
@@ -287,21 +324,33 @@ def test_suggestions_return_core_dataclasses_and_fresh_tables(ddl_dialect, datab
                 "table",
             ),
             (
-                "suggest_extra_column_types",
-                ddl_dialect.suggest_extra_column_types,
-                ExtraColumnTypeSuggestion,
+                "suggest_specific_column_types",
+                ddl_dialect.suggest_specific_column_types,
+                SpecificColumnTypeSuggestion,
                 "table",
             ),
         ]
     if isinstance(ddl_dialect, DataTypeSuggestionSupport):
-        checks.append(
+        checks += [
             (
                 "suggest_substitute_types",
                 ddl_dialect.suggest_substitute_types,
                 SubstituteTypeSuggestion,
                 "mapping",
-            )
-        )
+            ),
+            (
+                "suggest_data_types",
+                ddl_dialect.suggest_data_types,
+                DataTypeSuggestion,
+                "table",
+            ),
+            (
+                "suggest_specific_data_types",
+                ddl_dialect.suggest_specific_data_types,
+                SpecificDataTypeSuggestion,
+                "table",
+            ),
+        ]
     if isinstance(database, DataAdapterSuggestionSupport):
         checks += [
             (
@@ -311,9 +360,9 @@ def test_suggestions_return_core_dataclasses_and_fresh_tables(ddl_dialect, datab
                 "table",
             ),
             (
-                "suggest_extra_data_adapters",
-                database.suggest_extra_data_adapters,
-                ExtraDataAdapterSuggestion,
+                "suggest_specific_data_adapters",
+                database.suggest_specific_data_adapters,
+                SpecificDataAdapterSuggestion,
                 "table",
             ),
         ]
