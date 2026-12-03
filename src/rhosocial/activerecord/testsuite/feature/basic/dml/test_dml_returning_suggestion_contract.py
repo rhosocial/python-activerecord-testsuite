@@ -18,8 +18,11 @@ from __future__ import annotations
 import pytest
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
+    DMLOperation,
     DMLReturningRequest,
     DMLReturningSuggestion,
+    FollowUpKeySource,
+    FollowUpTiming,
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
@@ -37,9 +40,7 @@ pytestmark = [pytest.mark.feature]
 
 INTEGER_PK = PrimaryKeyShape(columns=("id",), integer=True, database_generated=True)
 STRING_PK = PrimaryKeyShape(columns=("code",), integer=False, database_generated=False)
-COMPOSITE_PK = PrimaryKeyShape(
-    columns=("tenant", "code"), integer=False, database_generated=False
-)
+COMPOSITE_PK = PrimaryKeyShape(columns=("tenant", "code"), integer=False, database_generated=False)
 
 
 def _request(
@@ -49,6 +50,7 @@ def _request(
     natural_key: bool = False,
     caller_key: bool = False,
     bulk: bool = False,
+    operation: DMLOperation = DMLOperation.INSERT,
 ) -> DMLReturningRequest:
     return DMLReturningRequest(
         object_kind=object_kind,
@@ -56,6 +58,7 @@ def _request(
         natural_key=natural_key,
         caller_key=caller_key,
         bulk=bulk,
+        operation=operation,
     )
 
 
@@ -120,22 +123,28 @@ def test_follow_up_requires_a_key_to_read_back_by(dml_dialect, primary_key):
 
 
 def test_follow_up_is_only_with_a_caller_or_natural_key(dml_dialect):
-    plan = dml_dialect.suggest_dml_returning(
-        _request(primary_key=STRING_PK, natural_key=True)
-    )
+    plan = dml_dialect.suggest_dml_returning(_request(primary_key=STRING_PK, natural_key=True))
     if plan.mechanism is ReturningMechanism.FOLLOW_UP:
         assert plan.result is ReturningResult.ROW
         assert plan.scope is ReturningScope.SINGLE
 
 
-def test_immediate_returning_requires_the_dialect_capability(dml_dialect):
-    plan = dml_dialect.suggest_dml_returning(_request())
+_RETURNING_PROBE_BY_OPERATION = {
+    DMLOperation.INSERT: "supports_returning_insert",
+    DMLOperation.UPDATE: "supports_returning_update",
+    DMLOperation.DELETE: "supports_returning_delete",
+}
+
+
+@pytest.mark.parametrize("operation", list(DMLOperation), ids=[o.value for o in DMLOperation])
+def test_immediate_returning_requires_the_operation_capability(dml_dialect, operation):
+    plan = dml_dialect.suggest_dml_returning(_request(operation=operation))
     if plan.mechanism in (
         ReturningMechanism.RETURNING,
         ReturningMechanism.OUTPUT,
         ReturningMechanism.RETURNING_INTO,
     ):
-        assert dml_dialect.supports_returning_insert()
+        assert getattr(dml_dialect, _RETURNING_PROBE_BY_OPERATION[operation])()
 
 
 def test_none_carries_no_result_shape(dml_dialect):
@@ -176,3 +185,68 @@ def test_every_field_is_a_member_of_its_enum(dml_dialect):
     assert type(plan.value_type) is ReturningValueType
     assert type(plan.scope) is ReturningScope
     assert type(plan.consistency) is ReturningConsistency
+    if plan.follow_up is not None:
+        assert type(plan.follow_up.timing) is FollowUpTiming
+        assert type(plan.follow_up.key_source) is FollowUpKeySource
+        assert type(plan.follow_up.columns) is ReturningColumns
+        assert type(plan.follow_up.scope) is ReturningScope
+        assert type(plan.follow_up.consistency) is ReturningConsistency
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [DMLOperation.INSERT, DMLOperation.UPDATE, DMLOperation.DELETE],
+    ids=["insert", "update", "delete"],
+)
+def test_follow_up_carries_the_recipe_that_makes_it_executable(dml_dialect, operation):
+    plan = dml_dialect.suggest_dml_returning(_request(primary_key=None, operation=operation))
+    if plan.mechanism is not ReturningMechanism.FOLLOW_UP:
+        pytest.skip("this dialect reads the row another way")
+
+    assert plan.follow_up is not None
+    assert plan.follow_up.consistency is plan.consistency
+    assert plan.follow_up.scope is ReturningScope.SINGLE
+    if operation is DMLOperation.DELETE:
+        assert plan.follow_up.timing is FollowUpTiming.BEFORE_WRITE
+    else:
+        assert plan.follow_up.timing is FollowUpTiming.AFTER_WRITE
+
+
+def test_a_non_follow_up_answer_carries_no_recipe(dml_dialect):
+    plan = dml_dialect.suggest_dml_returning(_request())
+    if plan.mechanism is ReturningMechanism.FOLLOW_UP:
+        pytest.skip("this dialect answers the default insert with a follow-up")
+
+    assert plan.follow_up is None
+
+
+def test_a_follow_up_insert_uses_a_key_the_caller_can_name(dml_dialect):
+    plan = dml_dialect.suggest_dml_returning(
+        _request(primary_key=None, natural_key=True, caller_key=True)
+    )
+    if plan.mechanism is not ReturningMechanism.FOLLOW_UP:
+        pytest.skip("this dialect reads the new row another way")
+
+    assert plan.follow_up is not None
+    assert plan.follow_up.key_source in (
+        FollowUpKeySource.PRIMARY_KEY,
+        FollowUpKeySource.NATURAL_KEY,
+    )
+    assert plan.follow_up.timing is FollowUpTiming.AFTER_WRITE
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [DMLOperation.UPDATE, DMLOperation.DELETE],
+    ids=["update", "delete"],
+)
+def test_update_and_delete_may_reuse_the_write_predicate(dml_dialect, operation):
+    plan = dml_dialect.suggest_dml_returning(_request(primary_key=None, operation=operation))
+    if plan.mechanism is not ReturningMechanism.FOLLOW_UP:
+        pytest.skip("this dialect reads the row another way")
+
+    assert plan.follow_up is not None
+    assert plan.follow_up.key_source in (
+        FollowUpKeySource.PRIMARY_KEY,
+        FollowUpKeySource.WRITE_PREDICATE,
+    )
