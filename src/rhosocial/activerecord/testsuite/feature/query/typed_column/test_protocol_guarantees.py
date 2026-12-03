@@ -28,18 +28,19 @@ repository, and the symptom would be a model behaving differently on one server
 than on the rest — the exact failure the typed-column work exists to remove. So
 they run against every backend, through the provider's configured dialect.
 """
-from rhosocial.activerecord.backend.suggestion.definitions import ColumnTypeSuggestion, ExtraColumnTypeSuggestion  # noqa: E402
-
 
 # src/rhosocial/activerecord/testsuite/feature/query/typed_column/test_protocol_guarantees.py
 import inspect
 from typing import Any, Optional, Union
 
 import pytest
-
 from rhosocial.activerecord.backend.expression import (
     Column,
     ColumnBase,
+)
+from rhosocial.activerecord.backend.suggestion.definitions import (  # noqa: E402
+    ColumnTypeSuggestion,
+    SpecificColumnTypeSuggestion,
 )
 from rhosocial.activerecord.base.field_proxy import ColumnTypeResolutionError
 from rhosocial.activerecord.base.fields import UseColumnType
@@ -103,16 +104,16 @@ def test_an_omitted_entry_fails_at_selection_rather_than_defaulting():
         def suggest_column_types(self):
             return ColumnTypeSuggestion(table=dict(table))
 
-        def suggest_extra_column_types(self):
-            return ExtraColumnTypeSuggestion(table={})
+        def suggest_specific_column_types(self):
+            return SpecificColumnTypeSuggestion(table={})
 
     with pytest.raises(ColumnTypeResolutionError) as err:
         resolve_column_class(_WithHole(), str)
 
     message = str(err.value)
-    assert "UseColumnType" in message, (
-        f"An omitted entry must leave the caller a route forward. Got: {message!r}"
-    )
+    assert (
+        "UseColumnType" in message
+    ), f"An omitted entry must leave the caller a route forward. Got: {message!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -134,8 +135,7 @@ def test_the_answer_for_each_entry_is_a_class_or_none(dialect):
     malformed = [
         (_name(entry), value)
         for entry, value in table.items()
-        if value is not None
-        and not (isinstance(value, type) and issubclass(value, ColumnBase))
+        if value is not None and not (isinstance(value, type) and issubclass(value, ColumnBase))
     ]
 
     assert not malformed, (
@@ -165,28 +165,28 @@ def test_every_answered_class_is_constructible(dialect):
 
 
 # ---------------------------------------------------------------------------
-# 2b. The extras table: the backend's own value classes
+# 2b. The specific table: the backend's own value classes
 # ---------------------------------------------------------------------------
 
 
-def test_every_extra_answer_is_a_column_class(dialect):
+def test_every_specific_answer_is_a_column_class(dialect):
     """The second table has no ``None`` state: an absent entry is the whole no.
 
     Unlike the common table -- where a ``None`` records a value family the
-    backend genuinely cannot carry -- the extras table is opt-in. A backend
+    backend genuinely cannot carry -- the specific table is opt-in. A backend
     that has nothing of its own returns ``{}``; a backend that has a value
     class names the column class a bare field gets. Anything that is not a
     ``ColumnBase`` subclass would be read as a column class and fail later.
     """
-    extra = dialect.suggest_extra_column_types().table
-    for entry, value in extra.items():
+    specific = dialect.suggest_specific_column_types().table
+    for entry, value in specific.items():
         assert isinstance(value, type) and issubclass(value, ColumnBase), (
-            f"{type(dialect).__name__} answers {value!r} in its extra table for "
+            f"{type(dialect).__name__} answers {value!r} in its specific table for "
             f"{_name(entry)}, which is not a column class"
         )
 
 
-def test_the_extra_table_does_not_shadow_the_common_entries(dialect):
+def test_the_specific_table_does_not_shadow_the_common_entries(dialect):
     """A type answered twice would make the second answer meaningless.
 
     The protocol keeps the two tables apart so "the framework has an answer"
@@ -194,29 +194,32 @@ def test_the_extra_table_does_not_shadow_the_common_entries(dialect):
     falls in both would blur the distinction at the first lookup.
     """
     common = set(dialect.suggest_column_types().table)
-    extra = set(dialect.suggest_extra_column_types().table)
-    assert not (common & extra), (
-        f"{type(dialect).__name__} answers {sorted(_name(e) for e in common & extra)} "
+    specific = set(dialect.suggest_specific_column_types().table)
+    assert not (common & specific), (
+        f"{type(dialect).__name__} answers {sorted(_name(e) for e in common & specific)} "
         f"in both tables"
     )
 
 
-def test_every_extra_class_is_constructible(dialect):
-    """Every extra answer builds a column that renders, like the common ones."""
-    for entry, value in dialect.suggest_extra_column_types().table.items():
+def test_every_specific_class_is_constructible(dialect):
+    """Every specific answer builds a column that renders, like the common ones."""
+    for entry, value in dialect.suggest_specific_column_types().table.items():
         column = value(dialect, "c")
         assert isinstance(column, ColumnBase), (
-            f"{type(dialect).__name__} answers {value!r} in its extra table for "
+            f"{type(dialect).__name__} answers {value!r} in its specific table for "
             f"{_name(entry)}, which does not build a column"
         )
         assert column.to_sql(), f"{value!r} renders nothing for {_name(entry)}"
 
 
-def test_the_extra_table_is_a_copy(dialect):
+def test_the_specific_table_is_a_copy(dialect):
     """Mutating the answer must not reach the table a later lookup reads."""
-    first = dialect.suggest_extra_column_types().table
+    first = dialect.suggest_specific_column_types().table
     first.clear()
-    assert dialect.suggest_extra_column_types().table == dialect.suggest_extra_column_types().table
+    assert (
+        dialect.suggest_specific_column_types().table
+        == dialect.suggest_specific_column_types().table
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -233,19 +236,12 @@ def test_the_column_object_has_no_slot_for_a_fields_data_type(dialect):
     model — which is reviewable, unlike a value quietly read out of field
     metadata at render time.
     """
-    parameters = [
-        name
-        for name in inspect.signature(Column.__init__).parameters
-        if name != "self"
-    ]
+    parameters = [name for name in inspect.signature(Column.__init__).parameters if name != "self"]
 
     leaked = [
         name
         for name in parameters
-        if any(
-            word in name.lower()
-            for word in ("data_type", "sql_type", "datatype", "value_type")
-        )
+        if any(word in name.lower() for word in ("data_type", "sql_type", "datatype", "value_type"))
     ]
 
     assert not leaked, (
@@ -304,9 +300,7 @@ def test_an_annotation_outside_the_vocabulary_fails(dialect, annotation):
         resolve_column_class(dialect, annotation)
 
     message = str(err.value)
-    assert "UseColumnType" in message, (
-        f"The failure must name the escape hatch. Got: {message!r}"
-    )
+    assert "UseColumnType" in message, f"The failure must name the escape hatch. Got: {message!r}"
 
 
 def test_the_escape_hatch_reaches_past_a_none_answer(dialect):
@@ -327,8 +321,8 @@ def test_the_escape_hatch_reaches_past_a_none_answer(dialect):
             table[dict] = None
             return ColumnTypeSuggestion(table=table)
 
-        def suggest_extra_column_types(self):
-            return ExtraColumnTypeSuggestion(table=dialect.suggest_extra_column_types().table)
+        def suggest_specific_column_types(self):
+            return SpecificColumnTypeSuggestion(table=dialect.suggest_specific_column_types().table)
 
     with pytest.raises(ColumnTypeResolutionError):
         resolve_column_class(_RefusingDict(), dict)
@@ -376,6 +370,6 @@ def test_length_renders_one_plain_function_call(dialect):
         f"length() must not carry a unit clause — the unit is the backend's "
         f"fact to record, not this call's to assert. Got {sql!r}"
     )
-    assert dialect.format_identifier("s") in sql, (
-        f"length() must measure the column itself, got {sql!r}"
-    )
+    assert (
+        dialect.format_identifier("s") in sql
+    ), f"length() must measure the column itself, got {sql!r}"
