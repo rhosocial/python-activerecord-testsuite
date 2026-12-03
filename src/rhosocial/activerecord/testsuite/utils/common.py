@@ -150,15 +150,7 @@ def skip_test_if_functions_unsupported(model_class, required_functions):
 
     supported_functions = dialect.suggest_functions().functions
 
-    unsupported = []
-    for func_name in required_functions:
-        support_info = supported_functions.get(func_name, False)
-        if hasattr(support_info, "supported"):
-            is_supported = support_info.supported
-        else:
-            is_supported = bool(support_info)
-        if not is_supported:
-            unsupported.append(func_name)
+    unsupported = [fn for fn in required_functions if fn not in supported_functions]
 
     if unsupported:
         pytest.skip(

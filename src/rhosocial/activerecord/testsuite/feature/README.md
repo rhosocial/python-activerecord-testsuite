@@ -20,6 +20,7 @@ Tests are organized into two-level categories for discoverability and maintainab
 | `interface/` | Core interface utilities — `ThreadSafeDict` — [details](interface/README.md) |
 | `examples/` | Documentation examples for the capability-based framework — [details](examples/README.md) |
 | `backend/` | Backend feature declaration utilities (not tests) — [details](backend/README.md) |
+| `suggestions/` | Cross-group backend-suggestion scenarios: the type triad, generated keys, functions — [details](suggestions/README.md) |
 
 ### Two-Level Classification (执行分级)
 
@@ -30,7 +31,7 @@ level-1 suites pass (failures limited to correctly capability-gated skips).
 
 | Level | Categories | Rationale |
 |-------|------------|-----------|
-| **一级 (Level 1)** | `basic/`, `relation/`, `query/` | Core ActiveRecord contract: models, CRUD, fields/types, relationships, and ActiveQuery. A backend that cannot pass level-1 is not considered usable. |
+| **一级 (Level 1)** | `basic/`, `relation/`, `query/`, `suggestions/` | Core ActiveRecord contract: models, CRUD, fields/types, relationships, ActiveQuery, and the cross-group suggestion scenarios. A backend that cannot pass level-1 is not considered usable. |
 | **二级 (Level 2)** | `events/`, `mixins/`, `interface/`, `examples/` | Extended behaviors built on top of level-1 primitives (lifecycle hooks, timestamp/soft-delete/optimistic-locking mixins, interface utilities). |
 
 Notes:
