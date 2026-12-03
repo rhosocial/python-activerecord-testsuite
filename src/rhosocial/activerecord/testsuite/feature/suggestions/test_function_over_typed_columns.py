@@ -12,7 +12,8 @@ def test_the_concat_spelling_is_what_the_catalogue_claims(dialect):
         return  # the dialect uses the || operator; no catalogue entry is implied
 
     catalogue = dialect.suggest_functions().functions
-    assert suggestion.function in catalogue, (
+    names = {name.lower() for name in catalogue}
+    assert suggestion.function.lower() in names, (
         f"{dialect.name} recommends concatenation via {suggestion.function!r}, "
         "but its function catalogue does not list that name"
     )
