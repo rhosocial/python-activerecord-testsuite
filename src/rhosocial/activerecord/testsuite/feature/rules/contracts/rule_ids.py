@@ -414,6 +414,86 @@ RULES: Tuple[Rule, ...] = (
         "baseline",
         ("core-not-mirrored::test_dialect_diff_group_reporting.py",),
     ),
+    # -- suggestion shape ---------------------------------------------------
+    Rule(
+        "SUG-01",
+        "A suggestion value reports exactly one of valued / absorbed / absent. "
+        "A family-local word (actions, unavailable, no-action) is not a fourth "
+        "state: a caller comparing states across families can no longer tell "
+        "which answers mean the same thing.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/suggestion.py::test_a_value_state_is_one_of_the_three",),
+    ),
+    Rule(
+        "SUG-02",
+        "A structural skip -- the backend implements no such protocol -- is "
+        "reported by the resolver, never carried by the value. no-protocol and "
+        "missing-protocol describe the backend, so a value that contains one has "
+        "turned an unanswered question into an answer.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/suggestion.py::test_a_structural_skip_is_not_a_value",),
+    ),
+    Rule(
+        "SUG-03",
+        "Every suggest_* implementation lives under the fixed suggestion "
+        "namespace. A method with the contract's name elsewhere looks like a "
+        "decision point and cannot be called as one, which is worse than either "
+        "a clearly private helper or a real point.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/suggestion.py::test_suggestion_methods_live_in_the_fixed_namespace",),
+    ),
+    Rule(
+        "SUG-04",
+        "The protocol class, its method and the point it names agree: "
+        "<Point>SuggestionSupport declares suggest_<point>, and a family "
+        "protocol only groups methods that answer the same request schema. A "
+        "method naming a different question is a different decision point "
+        "wearing the class's name.",
+        (_SOURCE_TEXT, _CLASS_DICT),
+        "baseline",
+        ("contracts/suggestion.py::test_the_class_the_method_and_the_point_agree",),
+    ),
+    Rule(
+        "SUG-05",
+        "Suggestion methods are synchronous. A suggestion is a value; waiting "
+        "for one is execution, and executing belongs to the layer that calls the "
+        "suggestion, not to the answer.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/suggestion.py::test_suggestions_are_synchronous",),
+    ),
+    Rule(
+        "SUG-06",
+        "A capability switch or probe takes no suggestion value and no "
+        "suggestion request. Capability is the fixed point suggestions derive "
+        "from; a capability that reads policy has made the dependency circular.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/suggestion.py::test_a_capability_never_takes_a_suggestion",),
+    ),
+    Rule(
+        "SUG-07",
+        "A collection suggestion declares whether it is published and answers "
+        "a three-valued verdict. 'Not a member of this catalogue' and 'this "
+        "backend publishes no catalogue' are different answers, and a plain "
+        "list cannot tell them apart.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/suggestion.py::test_a_collection_publishes_its_members",),
+    ),
+    Rule(
+        "SUG-08",
+        "A suggestion method returns a suggestion value. A bare False or None "
+        "puts the answer's status in the payload slot, so a refusal and an "
+        "absent answer cannot be told apart by a caller that only reads the "
+        "return value.",
+        (_SOURCE_TEXT,),
+        "baseline",
+        ("contracts/suggestion.py::test_a_suggestion_returns_a_value_not_a_boolean",),
+    ),
 )
 
 #: Every identifier, for membership checks.
