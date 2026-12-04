@@ -1,8 +1,18 @@
 # src/rhosocial/activerecord/testsuite/feature/suggestions/test_function_over_typed_columns.py
 """The function suggestion, end to end, over columns the type triad resolved."""
 
+import pytest
 from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.functions import concat_op
+from rhosocial.activerecord.backend.suggestion.protocols import (
+    FunctionSuggestionSupport,
+    StringConcatenationSuggestionSupport,
+)
+
+pytestmark = [
+    pytest.mark.requires_protocol((FunctionSuggestionSupport, None)),
+    pytest.mark.requires_protocol((StringConcatenationSuggestionSupport, None)),
+]
 
 
 def test_the_concat_spelling_is_what_the_catalogue_claims(dialect):
@@ -33,9 +43,7 @@ def test_concatenation_renders_and_executes(
     )
     sql, params = expression.to_sql()
 
-    rows = database.fetch_all(
-        f"SELECT {sql} AS combined FROM suggestion_concat", params
-    )
+    rows = database.fetch_all(f"SELECT {sql} AS combined FROM suggestion_concat", params)
     assert rows
     assert rows[0]["combined"] == "foobar", (
         f"the concatenation answer rendered {sql!r}, which returned "

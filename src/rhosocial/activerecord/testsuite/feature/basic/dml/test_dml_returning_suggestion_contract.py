@@ -16,7 +16,6 @@ asserts the implications every dialect must respect:
 from __future__ import annotations
 
 import pytest
-
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLOperation,
     DMLReturningRequest,
@@ -36,7 +35,12 @@ from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
 )
 
-pytestmark = [pytest.mark.feature]
+pytestmark = [
+    pytest.mark.feature,
+    # The method takes a request and returns a plan, so the marker can only
+    # assert the protocol's presence; the shape checks below do the rest.
+    pytest.mark.requires_protocol((DMLReturningSuggestionSupport, None)),
+]
 
 INTEGER_PK = PrimaryKeyShape(columns=("id",), integer=True, database_generated=True)
 STRING_PK = PrimaryKeyShape(columns=("code",), integer=False, database_generated=False)
