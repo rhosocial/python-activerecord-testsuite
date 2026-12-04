@@ -133,7 +133,7 @@ class TestFollowUpTransaction:
         model = order_item_class
         backend = model.backend()
         monkeypatch.setattr(
-            backend.dialect, "suggest_dml_returning", lambda request: _follow_up_plan()
+            type(backend.dialect), "suggest_dml_returning", lambda self, request: _follow_up_plan()
         )
 
         calls = {"enter": 0, "exit": 0}
@@ -163,7 +163,7 @@ class TestFollowUpTransaction:
         model = order_item_class
         backend = model.backend()
         monkeypatch.setattr(
-            backend.dialect, "suggest_dml_returning", lambda request: _follow_up_plan()
+            type(backend.dialect), "suggest_dml_returning", lambda self, request: _follow_up_plan()
         )
 
         calls = {"enter": 0}

@@ -208,33 +208,38 @@ class TestSyncDeletePlanConsumption:
 
     pytestmark = pytest.mark.requires_protocol((DMLReturningSuggestionSupport, None))
 
-    def test_a_non_writable_target_refuses_before_writing(self, bulk_user_class, database):
+    def test_a_non_writable_target_refuses_before_writing(
+        self, bulk_user_class, database, monkeypatch
+    ):
         user = bulk_user_class(name="view", age=1)
         user.save()
-        dialect = bulk_user_class.backend().dialect
-        original = dialect.suggest_dml_returning
-        dialect.suggest_dml_returning = lambda request: _absent_plan(writable=False)
-        try:
-            with pytest.raises(UnsupportedFeatureError, match="not writable"):
-                user.delete(keep_snapshot=True)
-        finally:
-            dialect.suggest_dml_returning = original
+        # The stub is installed on the dialect class: some backends build a
+        # fresh dialect object per access, so an instance attribute would not
+        # reach the call the model makes.
+        monkeypatch.setattr(
+            type(bulk_user_class.backend().dialect),
+            "suggest_dml_returning",
+            lambda self, request: _absent_plan(writable=False),
+        )
+
+        with pytest.raises(UnsupportedFeatureError, match="not writable"):
+            user.delete(keep_snapshot=True)
 
         # A refusal is not a silent partial delete: the row is still there.
         assert bulk_user_class.find_one(user.id) is not None
         assert user.deleted_snapshot is None
 
-    def test_no_read_back_refuses_before_writing(self, bulk_user_class, database):
+    def test_no_read_back_refuses_before_writing(self, bulk_user_class, database, monkeypatch):
         user = bulk_user_class(name="refused", age=2)
         user.save()
-        dialect = bulk_user_class.backend().dialect
-        original = dialect.suggest_dml_returning
-        dialect.suggest_dml_returning = lambda request: _absent_plan()
-        try:
-            with pytest.raises(UnsupportedFeatureError, match="no way to hand"):
-                user.delete(keep_snapshot=True)
-        finally:
-            dialect.suggest_dml_returning = original
+        monkeypatch.setattr(
+            type(bulk_user_class.backend().dialect),
+            "suggest_dml_returning",
+            lambda self, request: _absent_plan(),
+        )
+
+        with pytest.raises(UnsupportedFeatureError, match="no way to hand"):
+            user.delete(keep_snapshot=True)
 
         assert bulk_user_class.find_one(user.id) is not None
         assert user.deleted_snapshot is None
@@ -315,9 +320,11 @@ class TestSyncDeletePlanConsumption:
                 lock=FollowUpLock.ROW,
             ),
         )
-        dialect = bulk_user_class.backend().dialect
-        original = dialect.suggest_dml_returning
-        dialect.suggest_dml_returning = lambda request: plan
+        monkeypatch.setattr(
+            type(bulk_user_class.backend().dialect),
+            "suggest_dml_returning",
+            lambda self, request: plan,
+        )
         monkeypatch.setattr(ActiveQuery, "for_update", lambda self: self)
 
         def no_limited_read(self):
@@ -325,10 +332,7 @@ class TestSyncDeletePlanConsumption:
 
         monkeypatch.setattr(ActiveQuery, "one", no_limited_read)
 
-        try:
-            affected = user.delete(keep_snapshot=True)
-        finally:
-            dialect.suggest_dml_returning = original
+        affected = user.delete(keep_snapshot=True)
 
         assert affected == 1
         assert user.deleted_snapshot is not None
