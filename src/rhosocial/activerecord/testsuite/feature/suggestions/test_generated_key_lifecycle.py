@@ -2,20 +2,28 @@
 """The generated key, end to end: DDL answer, INSERT, read-back answer."""
 
 import pytest
-
 from rhosocial.activerecord.backend.expression.types import IntegerType
 from rhosocial.activerecord.backend.suggestion.definitions import (
     GeneratedKeyAction,
     GeneratedKeyRequest,
     ReturningMechanism,
 )
+from rhosocial.activerecord.backend.suggestion.protocols import (
+    DMLReturningSuggestionSupport,
+    GeneratedKeySuggestionSupport,
+)
 from rhosocial.activerecord.base.derivation import build_create_table_statement
+
+pytestmark = [
+    # Both suggestion points are request-shaped (request in, plan out), so the
+    # marker asserts the protocol only; each answer is checked by the test.
+    pytest.mark.requires_protocol((GeneratedKeySuggestionSupport, None)),
+    pytest.mark.requires_protocol((DMLReturningSuggestionSupport, None)),
+]
 
 
 def _generated_key_answer(dialect):
-    return dialect.suggest_generated_key(
-        GeneratedKeyRequest(default_type=IntegerType(dialect))
-    )
+    return dialect.suggest_generated_key(GeneratedKeyRequest(default_type=IntegerType(dialect)))
 
 
 def test_the_default_answer_matches_the_rendered_ddl(
@@ -37,21 +45,17 @@ def test_the_default_answer_matches_the_rendered_ddl(
         assert answer.clause is not None
         rendered = answer.clause.to_sql()[0].strip().upper()
         assert rendered in ddl, (
-            "the suggested clause is not in the rendered DDL: "
-            f"{rendered!r} not in {ddl!r}"
+            "the suggested clause is not in the rendered DDL: " f"{rendered!r} not in {ddl!r}"
         )
     else:
         assert answer.storage_type is not None
         rendered = answer.storage_type.to_sql()[0].upper()
         assert rendered in ddl, (
-            "the suggested storage type is not in the rendered DDL: "
-            f"{rendered!r} not in {ddl!r}"
+            "the suggested storage type is not in the rendered DDL: " f"{rendered!r} not in {ddl!r}"
         )
 
 
-def test_a_new_record_gets_a_key(
-    generated_model_class, dialect, suggestion_schema
-):
+def test_a_new_record_gets_a_key(generated_model_class, dialect, suggestion_schema):
     """Omitting the key lets the server supply one, and it is readable."""
     answer = _generated_key_answer(dialect)
     if not answer.actionable:
@@ -78,9 +82,7 @@ def test_the_read_back_plan_agrees_with_the_declaration(
     if not key.actionable:
         pytest.skip(f"the dialect declines a generated key ({key.reason})")
 
-    request = generated_model_class._build_dml_returning_request(
-        bulk=False, caller_key=False
-    )
+    request = generated_model_class._build_dml_returning_request(bulk=False, caller_key=False)
     plan = dialect.suggest_dml_returning(request)
     assert plan.writable is True
 

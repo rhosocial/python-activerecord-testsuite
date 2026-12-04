@@ -5,6 +5,19 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from rhosocial.activerecord.backend.suggestion.protocols import (
+    ColumnTypeSuggestionSupport,
+    DataAdapterSuggestionSupport,
+    DataTypeSuggestionSupport,
+)
+
+pytestmark = [
+    # Suggestion points answer with plans, not booleans, so the marker can only
+    # assert that the protocol is present; the tests check the answers.
+    pytest.mark.requires_protocol((ColumnTypeSuggestionSupport, None)),
+    pytest.mark.requires_protocol((DataTypeSuggestionSupport, None)),
+    pytest.mark.requires_protocol((DataAdapterSuggestionSupport, None)),
+]
 
 
 def test_bare_field_round_trip(bare_model_class, suggestion_schema):
