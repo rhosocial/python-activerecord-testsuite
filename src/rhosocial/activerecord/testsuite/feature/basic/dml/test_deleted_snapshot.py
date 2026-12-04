@@ -12,11 +12,17 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
-
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.suggestion import (
+    DMLOperation,
+    DMLReturningRequest,
+    FollowUpTiming,
+    ObjectKind,
+    ReturningScope,
+)
 from rhosocial.activerecord.base import DeletedRecordSnapshot
 from rhosocial.activerecord.base.derivation import (
     build_create_table_statement,
@@ -42,6 +48,27 @@ def _assert_frozen(snapshot: DeletedRecordSnapshot) -> None:
         snapshot.fields["name"] = "changed"
     with pytest.raises(TypeError):
         snapshot.primary_key["id"] = 0
+
+
+def _can_keep_bulk_snapshot(dialect) -> bool:
+    """Whether a bulk delete can hand back one full row per deleted record.
+
+    A single snapshot can always be pre-read, but a batch needs either an
+    immediate per-row return or a before-write follow-up. A dialect that reports
+    neither must not be asked for per-record snapshots.
+    """
+    plan = dialect.suggest_dml_returning(
+        DMLReturningRequest(
+            object_kind=ObjectKind.TABLE,
+            primary_key=None,
+            operation=DMLOperation.DELETE,
+            bulk=True,
+            caller_key=True,
+        )
+    )
+    if plan.scope is ReturningScope.PER_ROW and plan.mechanism.is_immediate:
+        return True
+    return plan.follow_up is not None and plan.follow_up.timing is FollowUpTiming.BEFORE_WRITE
 
 
 class TestSyncSingleDeleteSnapshot:
@@ -86,7 +113,9 @@ class TestSyncSingleDeleteSnapshot:
 
 
 class TestSyncBulkDeleteSnapshot:
-    def test_every_record_keeps_its_own_snapshot(self, bulk_user_class):
+    def test_every_record_keeps_its_own_snapshot(self, bulk_user_class, dml_dialect):
+        if not _can_keep_bulk_snapshot(dml_dialect):
+            pytest.skip("the dialect cannot hand per-record deleted rows back")
         users = [bulk_user_class(name=f"user-{index}", age=index) for index in range(3)]
         for user in users:
             user.save()
@@ -106,7 +135,9 @@ class TestSyncBulkDeleteSnapshot:
             _assert_utc_microsecond(snapshot.deleted_at)
             _assert_frozen(snapshot)
 
-    def test_partial_batch_does_not_claim_unconfirmed_snapshots(self, bulk_user_class):
+    def test_partial_batch_does_not_claim_unconfirmed_snapshots(self, bulk_user_class, dml_dialect):
+        if not _can_keep_bulk_snapshot(dml_dialect):
+            pytest.skip("the dialect cannot hand per-record deleted rows back")
         users = [bulk_user_class(name=f"user-{index}") for index in range(3)]
         for user in users:
             user.save()
@@ -134,7 +165,11 @@ class TestAsyncDeleteSnapshot:
         _assert_utc_microsecond(snapshot.deleted_at)
 
     @pytest.mark.asyncio
-    async def test_async_bulk_delete_keeps_one_snapshot_per_record(self, async_bulk_user_class):
+    async def test_async_bulk_delete_keeps_one_snapshot_per_record(
+        self, async_bulk_user_class, dml_dialect
+    ):
+        if not _can_keep_bulk_snapshot(dml_dialect):
+            pytest.skip("the dialect cannot hand per-record deleted rows back")
         users = [async_bulk_user_class(name=f"async-{index}") for index in range(3)]
         for user in users:
             await user.save()
