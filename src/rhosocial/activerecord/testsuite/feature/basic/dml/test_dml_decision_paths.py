@@ -1,14 +1,14 @@
 # src/rhosocial/activerecord/testsuite/feature/basic/dml/test_dml_decision_paths.py
 """Framework-level DML decisions, executed identically on every backend.
 
-Two decisions live here:
+Three decisions live here:
 
-* **batch keys** (D4/D5): one reported value is extended to the rest of the
+* **batch keys**: one reported value is extended to the rest of the
   batch only under the layout the dialect declared, and only with the declared
   step. A ``NONE`` layout never invents a key.
-* **follow-up transaction** (D2/D3): a ``FOLLOW_UP`` read shares the write's
+* **follow-up transaction**: a ``FOLLOW_UP`` read shares the write's
   transaction, and an already-open transaction is reused rather than nested.
-* **delete plan consumption** (D1/D3/E4): a refusal, a phantom row or a locked
+* **delete plan consumption**: a refusal, a phantom row or a locked
   pre-read is decided by the plan, not by branching on the backend.
 
 The dialect is reachable from every database-backed test through the
@@ -93,7 +93,7 @@ def _follow_up_plan(
 
 
 class TestBatchKeyDerivation:
-    """D4/D5: a batch's single reported key is only usable as declared."""
+    """A batch's single reported key is only usable as declared."""
 
     def test_from_first_reads_the_reported_value_as_the_first_key(self):
         plan = _batch_plan(BatchKeyLayout.FROM_FIRST)
@@ -130,7 +130,7 @@ class TestBatchKeyDerivation:
 
 
 class TestFollowUpTransaction:
-    """D2/D3: the read-back shares the write's transaction."""
+    """The read-back shares the write's transaction."""
 
     def test_a_follow_up_save_opens_one_transaction(self, order_item_class, database, monkeypatch):
         model = order_item_class
@@ -224,7 +224,7 @@ def _deleted_rows_are_immediate(dialect, model, *, bulk: bool) -> bool:
 
 
 class TestDeletePlanConsumption:
-    """D1/D3/E4: the delete path follows the plan instead of always pre-reading.
+    """The delete path follows the plan instead of always pre-reading.
 
     Every case here replaces the dialect's answer with a stub, so the decision
     exercised is ActiveRecord's, not the engine's. That is why the assertions
