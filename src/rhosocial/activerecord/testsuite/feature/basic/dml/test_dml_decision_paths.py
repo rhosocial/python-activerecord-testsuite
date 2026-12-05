@@ -22,6 +22,7 @@ import pytest
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.suggestion import (
     BatchKeyLayout,
+    BatchLimitsSuggestion,
     DMLOperation,
     DMLReturningSuggestion,
     FollowUpKeySource,
@@ -36,6 +37,7 @@ from rhosocial.activerecord.backend.suggestion import (
     ReturningValueType,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
+    BatchLimitsSuggestionSupport,
     DMLReturningSuggestionSupport,
 )
 from rhosocial.activerecord.base.bulk_operations import _first_generated_key
@@ -360,3 +362,80 @@ class TestDeletePlanConsumption:
         assert affected == 1
         assert user.deleted_snapshot is not None
         assert user.deleted_snapshot.fields["name"] == "locked"
+
+
+class TestBatchLimitsContract:
+    """A backend's declared batch ceiling is well formed and actually applied.
+
+    The declared number is the one a statement can safely be sent with, which
+    may be smaller than the server's documented maximum (a driver can reserve
+    slots of its own). The integration cases cap by ``max_rows``, so the
+    observed chunk sizes do not depend on how many columns a row carries.
+    """
+
+    pytestmark = pytest.mark.requires_protocol((BatchLimitsSuggestionSupport, None))
+
+    def test_the_answer_is_well_formed(self, database):
+        limits = database.dialect.suggest_batch_limits()
+        assert isinstance(limits, BatchLimitsSuggestion)
+        for field in ("max_rows", "max_parameters", "default_rows"):
+            value = getattr(limits, field)
+            assert value is None or (isinstance(value, int) and value >= 0), field
+
+    def test_rows_per_batch_agrees_with_the_fields(self, database):
+        limits = database.dialect.suggest_batch_limits()
+        for per_row in (0, 1, 3, 7):
+            candidates = []
+            if limits.max_rows is not None:
+                candidates.append(limits.max_rows)
+            if limits.max_parameters is not None and per_row > 0:
+                candidates.append(limits.max_parameters // per_row)
+            if limits.default_rows is not None:
+                candidates.append(limits.default_rows)
+            expected = min(candidates) if candidates else None
+            assert limits.rows_per_batch(per_row) == expected, per_row
+
+    def test_a_row_limit_chunks_bulk_create(self, bulk_user_class, database, monkeypatch):
+        monkeypatch.setattr(
+            type(bulk_user_class.backend().dialect),
+            "suggest_batch_limits",
+            lambda self: BatchLimitsSuggestion(max_rows=2),
+        )
+        backend = bulk_user_class.backend()
+        calls = []
+        original = backend.bulk_insert
+
+        def counting(options):
+            calls.append(len(options.rows))
+            return original(options)
+
+        monkeypatch.setattr(backend, "bulk_insert", counting)
+
+        records = [bulk_user_class(name=f"cap-{index}") for index in range(5)]
+        bulk_user_class.bulk_create(records)
+
+        assert calls == [2, 2, 1]
+        assert all(record.id is not None for record in records)
+
+    def test_a_row_limit_chunks_bulk_delete(self, bulk_user_class, database, monkeypatch):
+        monkeypatch.setattr(
+            type(bulk_user_class.backend().dialect),
+            "suggest_batch_limits",
+            lambda self: BatchLimitsSuggestion(max_rows=2),
+        )
+        records = [bulk_user_class(name=f"del-{index}") for index in range(5)]
+        for record in records:
+            record.save()
+
+        backend = bulk_user_class.backend()
+        calls = []
+        original = backend.delete
+
+        def counting(options):
+            calls.append(1)
+            return original(options)
+
+        monkeypatch.setattr(backend, "delete", counting)
+
+        assert bulk_user_class.bulk_delete(records) == 5
+        assert len(calls) == 3
