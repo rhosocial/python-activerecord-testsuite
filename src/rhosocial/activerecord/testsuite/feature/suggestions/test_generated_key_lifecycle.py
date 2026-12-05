@@ -94,9 +94,6 @@ def test_the_read_back_plan_agrees_with_the_declaration(
         )
 
     assert plan.mechanism in (
-        ReturningMechanism.RETURNING,
-        ReturningMechanism.OUTPUT,
-        ReturningMechanism.RETURNING_INTO,
-        ReturningMechanism.LAST_INSERT_ID,
+        ReturningMechanism.IMMEDIATE,
         ReturningMechanism.FOLLOW_UP,
     )

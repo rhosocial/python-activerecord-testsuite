@@ -30,11 +30,9 @@ from rhosocial.activerecord.backend.suggestion import (
     FollowUpReadPlan,
     FollowUpTiming,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     BatchLimitsSuggestionSupport,
@@ -56,15 +54,13 @@ class _Record:
         self.id = value
 
 
-def _batch_plan(layout, scope=ReturningScope.FIRST_OF_BATCH, step=1):
+def _batch_plan(layout, scope=ReturningScope.BATCH_SCALAR, step=1):
     return DMLReturningSuggestion(
         writable=True,
-        mechanism=ReturningMechanism.LAST_INSERT_ID,
+        mechanism=ReturningMechanism.IMMEDIATE,
         result=ReturningResult.SCALAR,
-        columns=ReturningColumns.PRIMARY_KEY_ONLY,
-        value_type=ReturningValueType.INTEGER,
+        columns=ReturningColumns.KEY_ONLY,
         scope=scope,
-        consistency=ReturningConsistency.NONE,
         batch_keys=layout,
         batch_key_step=step,
     )
@@ -80,15 +76,10 @@ def _follow_up_plan(
         mechanism=ReturningMechanism.FOLLOW_UP,
         result=ReturningResult.ROW,
         columns=ReturningColumns.ANY,
-        value_type=ReturningValueType.ANY,
         scope=ReturningScope.SINGLE,
-        consistency=ReturningConsistency.SAME_TRANSACTION,
         follow_up=FollowUpReadPlan(
             timing=timing,
             key_source=FollowUpKeySource.PRIMARY_KEY,
-            columns=ReturningColumns.ANY,
-            scope=ReturningScope.SINGLE,
-            consistency=ReturningConsistency.SAME_TRANSACTION,
             lock=lock,
         ),
     )
@@ -126,8 +117,8 @@ class TestBatchKeyDerivation:
         plan = _batch_plan(BatchKeyLayout.FROM_FIRST)
         assert _first_generated_key(plan, None, 3, [_Record()] * 3, "id") is None
 
-    def test_batch_keys_are_only_legal_on_a_first_of_batch_scope(self):
-        with pytest.raises(ValueError, match="FIRST_OF_BATCH"):
+    def test_batch_keys_are_only_legal_on_a_batch_scalar_scope(self):
+        with pytest.raises(ValueError, match="BATCH_SCALAR"):
             _batch_plan(BatchKeyLayout.FROM_FIRST, scope=ReturningScope.SINGLE)
 
 
@@ -195,9 +186,7 @@ def _absent_plan(*, writable: bool = True) -> DMLReturningSuggestion:
         mechanism=ReturningMechanism.NONE,
         result=ReturningResult.NONE,
         columns=ReturningColumns.NONE,
-        value_type=ReturningValueType.NONE,
         scope=ReturningScope.NONE,
-        consistency=ReturningConsistency.NONE,
     )
 
 
@@ -333,15 +322,10 @@ class TestDeletePlanConsumption:
             mechanism=ReturningMechanism.FOLLOW_UP,
             result=ReturningResult.ROW,
             columns=ReturningColumns.ANY,
-            value_type=ReturningValueType.ANY,
             scope=ReturningScope.SINGLE,
-            consistency=ReturningConsistency.SAME_TRANSACTION,
             follow_up=FollowUpReadPlan(
                 timing=FollowUpTiming.BEFORE_WRITE,
                 key_source=FollowUpKeySource.PRIMARY_KEY,
-                columns=ReturningColumns.ANY,
-                scope=ReturningScope.SINGLE,
-                consistency=ReturningConsistency.SAME_TRANSACTION,
                 lock=FollowUpLock.ROW,
             ),
         )
