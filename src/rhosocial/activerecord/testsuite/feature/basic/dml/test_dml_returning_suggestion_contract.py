@@ -6,11 +6,13 @@ record back". The contract does not prescribe one mechanism per engine; it
 asserts the implications every dialect must respect:
 
 * a view is not assumed writable;
-* ``last_insert_id`` is only offered for a single integer database-generated key;
+* an immediate scalar identity is only offered for a single integer
+  database-generated key;
 * ``follow_up`` is only offered when the caller has a key to read back by;
-* an immediate returning mechanism is only offered when the dialect can spell it;
+* an immediate row is only offered when the dialect can spell the returning
+  clause for that operation;
 * ``none`` carries no result shape;
-* bulk ``first_of_batch`` is only a scalar-integer answer.
+* bulk ``batch_scalar`` is only a scalar-key answer.
 """
 
 from __future__ import annotations
@@ -21,15 +23,14 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLReturningRequest,
     DMLReturningSuggestion,
     FollowUpKeySource,
+    FollowUpLock,
     FollowUpTiming,
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
@@ -66,6 +67,10 @@ def _request(
     )
 
 
+def _is_scalar_identity(plan: DMLReturningSuggestion) -> bool:
+    return plan.mechanism is ReturningMechanism.IMMEDIATE and plan.result is ReturningResult.SCALAR
+
+
 def test_the_suggestion_protocol_is_implemented(dml_dialect):
     assert isinstance(dml_dialect, DMLReturningSuggestionSupport)
 
@@ -82,9 +87,7 @@ def test_a_view_is_not_writable(dml_dialect):
     assert plan.mechanism is ReturningMechanism.NONE
     assert plan.result is ReturningResult.NONE
     assert plan.columns is ReturningColumns.NONE
-    assert plan.value_type is ReturningValueType.NONE
     assert plan.scope is ReturningScope.NONE
-    assert plan.consistency is ReturningConsistency.NONE
 
 
 def test_a_table_is_writable_even_when_it_cannot_read_back(dml_dialect):
@@ -98,21 +101,20 @@ def test_a_table_is_writable_even_when_it_cannot_read_back(dml_dialect):
     [STRING_PK, COMPOSITE_PK, None],
     ids=["string", "composite", "keyless"],
 )
-def test_last_insert_id_requires_one_integer_generated_key(dml_dialect, primary_key):
+def test_scalar_identity_requires_one_integer_generated_key(dml_dialect, primary_key):
     plan = dml_dialect.suggest_dml_returning(_request(primary_key=primary_key))
 
-    assert plan.mechanism is not ReturningMechanism.LAST_INSERT_ID
+    assert not _is_scalar_identity(plan)
 
 
-def test_last_insert_id_is_a_scalar_integer_answer(dml_dialect):
+def test_scalar_identity_is_a_key_only_answer(dml_dialect):
     plan = dml_dialect.suggest_dml_returning(_request())
-    if plan.mechanism is not ReturningMechanism.LAST_INSERT_ID:
+    if not _is_scalar_identity(plan):
         pytest.skip("this dialect reads the new key another way")
 
-    assert plan.result is ReturningResult.SCALAR
-    assert plan.columns is ReturningColumns.PRIMARY_KEY_ONLY
-    assert plan.value_type is ReturningValueType.INTEGER
+    assert plan.columns is ReturningColumns.KEY_ONLY
     assert plan.scope is ReturningScope.SINGLE
+    assert plan.batch_keys is not None
 
 
 @pytest.mark.parametrize(
@@ -141,13 +143,9 @@ _RETURNING_PROBE_BY_OPERATION = {
 
 
 @pytest.mark.parametrize("operation", list(DMLOperation), ids=[o.value for o in DMLOperation])
-def test_immediate_returning_requires_the_operation_capability(dml_dialect, operation):
+def test_an_immediate_row_requires_the_operation_capability(dml_dialect, operation):
     plan = dml_dialect.suggest_dml_returning(_request(operation=operation))
-    if plan.mechanism in (
-        ReturningMechanism.RETURNING,
-        ReturningMechanism.OUTPUT,
-        ReturningMechanism.RETURNING_INTO,
-    ):
+    if plan.mechanism is ReturningMechanism.IMMEDIATE and plan.result is ReturningResult.ROW:
         assert getattr(dml_dialect, _RETURNING_PROBE_BY_OPERATION[operation])()
 
 
@@ -158,18 +156,16 @@ def test_none_carries_no_result_shape(dml_dialect):
 
     assert plan.result is ReturningResult.NONE
     assert plan.columns is ReturningColumns.NONE
-    assert plan.value_type is ReturningValueType.NONE
     assert plan.scope is ReturningScope.NONE
-    assert plan.consistency is ReturningConsistency.NONE
 
 
-def test_first_of_batch_is_only_a_scalar_integer_answer(dml_dialect):
+def test_batch_scalar_is_only_a_scalar_key_answer(dml_dialect):
     plan = dml_dialect.suggest_dml_returning(_request(bulk=True))
-    if plan.scope is not ReturningScope.FIRST_OF_BATCH:
-        pytest.skip("this dialect does not answer a bulk insert with a first row")
+    if plan.scope is not ReturningScope.BATCH_SCALAR:
+        pytest.skip("this dialect does not answer a bulk insert with one scalar")
 
     assert plan.result is ReturningResult.SCALAR
-    assert plan.value_type is ReturningValueType.INTEGER
+    assert plan.columns is ReturningColumns.KEY_ONLY
 
 
 def test_per_row_is_only_a_row_answer(dml_dialect):
@@ -186,15 +182,11 @@ def test_every_field_is_a_member_of_its_enum(dml_dialect):
     assert type(plan.mechanism) is ReturningMechanism
     assert type(plan.result) is ReturningResult
     assert type(plan.columns) is ReturningColumns
-    assert type(plan.value_type) is ReturningValueType
     assert type(plan.scope) is ReturningScope
-    assert type(plan.consistency) is ReturningConsistency
     if plan.follow_up is not None:
         assert type(plan.follow_up.timing) is FollowUpTiming
         assert type(plan.follow_up.key_source) is FollowUpKeySource
-        assert type(plan.follow_up.columns) is ReturningColumns
-        assert type(plan.follow_up.scope) is ReturningScope
-        assert type(plan.follow_up.consistency) is ReturningConsistency
+        assert type(plan.follow_up.lock) is FollowUpLock
 
 
 @pytest.mark.parametrize(
@@ -208,8 +200,6 @@ def test_follow_up_carries_the_recipe_that_makes_it_executable(dml_dialect, oper
         pytest.skip("this dialect reads the row another way")
 
     assert plan.follow_up is not None
-    assert plan.follow_up.consistency is plan.consistency
-    assert plan.follow_up.scope is ReturningScope.SINGLE
     if operation is DMLOperation.DELETE:
         assert plan.follow_up.timing is FollowUpTiming.BEFORE_WRITE
     else:

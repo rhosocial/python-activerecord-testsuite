@@ -17,6 +17,7 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     ObjectKind,
     PrimaryKeyShape,
     ReturningMechanism,
+    ReturningResult,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
@@ -44,19 +45,22 @@ def test_the_function_catalogue_is_a_supported_set(dialect):
     assert all(isinstance(name, str) for name in catalogue.functions)
 
 
-def test_last_insert_id_requires_an_actionable_key_answer(dialect):
+def test_scalar_identity_requires_an_actionable_key_answer(dialect):
     """A scalar identity mechanism cannot rest on a key the DDL declines."""
     request = DMLReturningRequest(
         object_kind=ObjectKind.TABLE,
         primary_key=PrimaryKeyShape(columns=("id",), integer=True, database_generated=True),
     )
     plan = dialect.suggest_dml_returning(request)
-    if plan.mechanism is not ReturningMechanism.LAST_INSERT_ID:
+    if (
+        plan.mechanism is not ReturningMechanism.IMMEDIATE
+        or plan.result is not ReturningResult.SCALAR
+    ):
         return
 
     answer = dialect.suggest_generated_key(_integer_key_request(dialect))
     assert answer.actionable, (
-        f"{dialect.name} reads the new key with LAST_INSERT_ID but its "
+        f"{dialect.name} reads the new key as an immediate scalar but its "
         f"generated-key answer is {answer.action.value!r}, so the value it "
         "expects the server to assign may never be assigned"
     )
