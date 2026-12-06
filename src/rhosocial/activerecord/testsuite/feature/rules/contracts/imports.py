@@ -99,6 +99,18 @@ def imported_modules(subject: ExpressionSubject) -> List[Tuple[str, int, str]]:
                     source = Tree._source_module(package, node.level, node.module)
                     if source:
                         found.append((relative.as_posix(), node.lineno, source))
+                        # ``from <package> import <module>`` imports the module
+                        # itself, so the spelling is recorded as the dotted
+                        # module too: a package that carries an AR name would
+                        # otherwise be read only as its (innocent) parent.
+                        for alias in node.names:
+                            found.append(
+                                (
+                                    relative.as_posix(),
+                                    node.lineno,
+                                    f"{source}.{alias.name}",
+                                )
+                            )
                     for alias in node.names:
                         if "." in alias.name:
                             found.append((relative.as_posix(), node.lineno, alias.name))
@@ -123,34 +135,38 @@ def foreign_imports(subject: ExpressionSubject) -> List[str]:
 
 
 def test_no_backend_imports_the_application_layer(subject: ExpressionSubject) -> None:
-    """A concrete backend never consumes the AR layer's semantic vocabulary (A2).
+    """Backend code never references the ActiveRecord layer. Any occurrence is a defect.
 
-    The AR layer here is its four components and their support: ActiveRecord,
-    ActiveQuery, CTEQuery, SetOperationQuery, plus field proxies, the public
-    interface and migration orchestration. ``base`` also holds DDL declaration
-    types (``ColumnOptions``, ``CollationAttribute``) shared by both layers;
-    importing a declaration is not importing AR semantics.
+    The rule denies by default: a module in the ``rhosocial.activerecord``
+    namespace that is not the backend's own layer is AR content, and the three
+    names below are the whole of what a backend may name -- each with the reason
+    it carries no AR semantics.
+
+    An ActiveRecord CLI is not one of them. It is a different command surface
+    from a backend CLI and it is AR content, so a backend CLI reaching into it
+    has referenced the AR layer exactly as surely as one importing ``query`` or
+    ``migration``.
     """
     if not subject.has_vocabulary_owner:
         return
     offenders = []
     prefix = "rhosocial.activerecord."
-    _AR_SEMANTICS = {
-        "activerecord",
-        "query",
-        "relation",
-        "interface",
-        "migration",
-        "field",
+    _NOT_AR_SEMANTICS = {
+        "backend": "the backend layer itself -- this code's own home",
+        "base": "the DDL declaration surface both layers share; declaring a "
+        "parameter is not declaring AR behaviour",
+        "logging": "a utility belonging to neither layer: levels, redaction, "
+        "formatters, configuration",
     }
     for path, lineno, module in imported_modules(subject):
         if not module.startswith(prefix):
             continue
         first = module[len(prefix) :].split(".", 1)[0]
-        if first in _AR_SEMANTICS:
+        if first not in _NOT_AR_SEMANTICS:
             offenders.append(f"{path}:{lineno}: imports {module}")
-    assert not offenders, "the application layer is invisible to backends:\n" + "\n".join(
-        offenders
+    assert not offenders, (
+        "the ActiveRecord layer is invisible to backend code -- any reference to it is a defect:\n"
+        + "\n".join(offenders)
     )
 
 
