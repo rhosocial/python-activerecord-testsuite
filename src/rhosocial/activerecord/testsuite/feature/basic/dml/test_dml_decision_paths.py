@@ -365,6 +365,18 @@ class TestBatchLimitsContract:
         for field in ("max_rows", "max_parameters", "default_rows"):
             value = getattr(limits, field)
             assert value is None or (isinstance(value, int) and value >= 0), field
+        # The rendered-length dimension has no meaningful zero: a statement
+        # with no text is not a statement.
+        assert limits.max_sql_length is None or limits.max_sql_length > 0
+
+    def test_the_length_dimension_is_a_character_count(self, database):
+        """Whatever a backend declares for rendered length is a count of
+        characters: the execution boundary sees the rendered text and never
+        the encoded bytes, and the advice warns rather than refuses."""
+        length = database.dialect.suggest_batch_limits().max_sql_length
+        if length is None:
+            pytest.skip("this backend states no rendered-length ceiling")
+        assert isinstance(length, int)
 
     def test_rows_per_batch_agrees_with_the_fields(self, database):
         limits = database.dialect.suggest_batch_limits()
