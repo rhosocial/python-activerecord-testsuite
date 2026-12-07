@@ -1839,11 +1839,36 @@ def _import_table(tree: ast.AST, module: str) -> Dict[str, Tuple[str, Optional[s
     return table
 
 
+def _resolve_export(
+    target: Tuple[str, str],
+    records: Dict[Tuple[str, str], _ClassRecord],
+    imports: Dict[str, Dict[str, Tuple[str, Optional[str]]]],
+    seen: Optional[Set[Tuple[str, str]]] = None,
+) -> Tuple[str, str]:
+    """Follow package re-exports until the name reaches its defining module."""
+    if target in records:
+        return target
+    seen = seen or set()
+    if target in seen:
+        return target
+    seen.add(target)
+    module, name = target
+    table = imports.get(module)
+    if not table or name not in table:
+        return target
+    forwarded = table[name]
+    if forwarded[1] is None or forwarded == target:
+        return target
+    return _resolve_export(
+        (forwarded[0], forwarded[1]), records, imports, seen
+    )
+
+
 def _resolve_class_name(
     parts: Sequence[str],
     module: str,
     records: Dict[Tuple[str, str], _ClassRecord],
-    imports: Dict[str, Tuple[str, Optional[str]]],
+    imports: Dict[str, Dict[str, Tuple[str, Optional[str]]]],
 ) -> Optional[Tuple[str, str]]:
     """Resolve a base expression to ``(module, class name)`` when it is local."""
     if not parts:
@@ -1851,16 +1876,16 @@ def _resolve_class_name(
     root = parts[0]
     if (module, root) in records:
         base: Tuple[str, Optional[str]] = (module, root)
-    elif root in imports:
-        base = imports[root]
+    elif root in imports.get(module, {}):
+        base = imports[module][root]
     else:
         return None
     if len(parts) == 1:
-        return (base[0], base[1]) if base[1] else None
+        return _resolve_export((base[0], base[1]), records, imports) if base[1] else None
     current = base[0] + (("." + base[1]) if base[1] else "")
     for attribute in parts[1:-1]:
         current += "." + attribute
-    return (current, parts[-1])
+    return _resolve_export((current, parts[-1]), records, imports)
 
 
 def _scope(subject: ExpressionSubject, module: str) -> str:
@@ -1885,6 +1910,11 @@ def _capability_class_graph(
         imports[module] = _import_table(tree, module)
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
+                continue
+            # A dialect or a manager built on one is the composition point: it
+            # deliberately combines several capability groups. The rule
+            # constrains group classes, not their consumers.
+            if node.name.endswith(("Dialect", "Manager")):
                 continue
             own = False
             for method in _methods(node):
