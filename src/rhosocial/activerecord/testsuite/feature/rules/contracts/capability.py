@@ -35,6 +35,7 @@ from .subject import ExpressionSubject
 #: Rules this module asserts. See ``rule_ids.py`` for what each claims,
 #: which language facts it depends on, and where it is enforced.
 RULE_IDS = (
+    "GRP-10",
     "SW-01",
     "SW-02",
     "MG-01",
@@ -1638,6 +1639,58 @@ MIGRATION_BASELINE: Tuple[str, ...] = (
     "MG-10|mixins/maintenance.py|79cc2828f80f|fed49783df87",
     "MG-10|mixins/maintenance.py|acb7bbe8066f|fed49783df87",
     "MG-10|mixins/maintenance.py|d8d6c58b2212|fed49783df87",
+    # GRP-10: pre-existing generic aggregate classes, unrelated to the
+    # partition family. Partition classes carry no GRP-10 entries.
+    "GRP-10|dialect/mixins/expression.py|2a6a131ddf9a|54bc3970d37e",
+    "GRP-10|dialect/mixins/expression.py|7191d6196cf3|54bc3970d37e",
+    "GRP-10|dialect/mixins/expression.py|9c38519e891d|54bc3970d37e",
+    "GRP-10|dialect/mixins/expression.py|df405ff0bde1|54bc3970d37e",
+    "GRP-10|dialect/mixins/introspection.py|2aa6dff76f49|54bc3970d37e",
+    "GRP-10|dialect/mixins/introspection.py|4e973b21a70b|54bc3970d37e",
+    "GRP-10|dialect/mixins/introspection.py|a6d72710956e|54bc3970d37e",
+    "GRP-10|dialect/mixins/introspection.py|dc8aef33d8f5|54bc3970d37e",
+    "GRP-10|dialect/mixins/introspection.py|ea9b357fd6ed|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_database_name.py|fd91b085d8ed|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_domain_name.py|e5bd5f95ff1a|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_foreign_table_name.py|302f113b6cff|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_function_name.py|74c31171bf17|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_index_name.py|ae2fe5166375|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_materialized_view_name.py|fb1836646131|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_procedure_name.py|5a0bd8d2adfe|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_property_graph_name.py|e82270e01daa|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_schema_name.py|f61411e934f2|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_sequence_name.py|e24dfcc14d28|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_synonym_name.py|6c77d8e6379b|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_table_name.py|d2d22760833d|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_trigger_name.py|74f0cb864e5a|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_type_name.py|352d16a6a266|54bc3970d37e",
+    "GRP-10|dialect/mixins/object_view_name.py|1e7e88ed47b9|54bc3970d37e",
+    "GRP-10|dialect/mixins/returning_mixin.py|2731b502ff62|54bc3970d37e",
+    "GRP-10|dialect/mixins/returning_mixin.py|3d45837b6caa|54bc3970d37e",
+    "GRP-10|dialect/mixins/returning_mixin.py|660b614eca70|54bc3970d37e",
+    "GRP-10|dialect/mixins/returning_mixin.py|bf913484a8c6|54bc3970d37e",
+    "GRP-10|dialect/mixins/returning_mixin.py|de34bf63027e|54bc3970d37e",
+    "GRP-10|dialect/mixins/returning_mixin.py|faa48cf5b695|54bc3970d37e",
+    "GRP-10|dialect/mixins/user_defined_type.py|1ac67e93380b|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/index.py|cd412b8dee0c|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/relation.py|4ff84656afb7|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/relation.py|5e742cc87468|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/relation.py|8ef51d84bf50|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/relation.py|bb950b99dbd9|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/routine.py|15b3a3788949|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/sequence.py|054bb32ec1d3|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/synonym.py|75685b45e4c2|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/trigger.py|1a7545920f69|54bc3970d37e",
+    "GRP-10|dialect/protocols/object/type_.py|7b087c58b744|54bc3970d37e",
+    "GRP-10|dialect/protocols/query/returning.py|22825add0e13|54bc3970d37e",
+    "GRP-10|dialect/protocols/query/returning.py|256df93848fe|54bc3970d37e",
+    "GRP-10|dialect/protocols/query/returning.py|a53190433ff7|54bc3970d37e",
+    "GRP-10|dialect/protocols/query/returning.py|e8db4bff0a58|54bc3970d37e",
+    "GRP-10|dialect/protocols/sqlxml/xml_querying.py|2c8fb6495e17|54bc3970d37e",
+    "GRP-10|dialect/protocols/sqlxml/xml_querying.py|57f2f90d6f77|54bc3970d37e",
+    "GRP-10|dialect/protocols/sqlxml/xml_querying.py|b39914a6f4d1|54bc3970d37e",
+    "GRP-10|dialect/protocols/sqlxml/xml_querying.py|ec67f8d2009e|54bc3970d37e",
+    "GRP-10|dialect/protocols/sqlxml/xml_querying.py|f39682a0e9d2|54bc3970d37e",
 )
 
 
@@ -1727,3 +1780,231 @@ def test_group_identity_and_classification_agree(
 def test_no_shape_test_decides_a_group(subject: ExpressionSubject) -> None:
     """Composition and declaration decide a group, not ``hasattr``/``isinstance``."""
     _assert_against_baseline("MG-10", shape_test_offenders(subject), subject)
+
+
+# ---- GRP-10: capability classes do not mix groups ------------------------- #
+#
+# A capability class is one group's declaration. Generic groups are separate
+# subsets, so a generic class may not inherit another generic class. A specific
+# class either stands alone or realizes exactly one generic subset, and one
+# generic subset is realized by at most one specific class. The relation is read
+# from source because it is a fact about the declared class hierarchy, not about
+# any one backend's runtime behaviour.
+
+
+class _ClassRecord(NamedTuple):
+    module: str
+    name: str
+    relative: Path
+    root_module: str
+    bases: Tuple[ast.expr, ...]
+    own_capability: bool
+    container: bool
+
+
+def _flatten_class_name(node: ast.AST) -> List[str]:
+    """The dotted parts of a base expression, ignoring parameterization."""
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, ast.Attribute):
+        head = _flatten_class_name(node.value)
+        return head + [node.attr] if head else []
+    if isinstance(node, ast.Subscript):
+        return _flatten_class_name(node.value)
+    return []
+
+
+def _import_table(tree: ast.AST, module: str) -> Dict[str, Tuple[str, Optional[str]]]:
+    """Local name -> (defining module, imported name or ``None`` for a module)."""
+    table: Dict[str, Tuple[str, Optional[str]]] = {}
+    package = module.rsplit(".", 1)[0]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package
+                for _ in range(node.level - 1):
+                    base = base.rsplit(".", 1)[0]
+                target = base + ("." + node.module if node.module else "")
+            else:
+                target = node.module or ""
+            for alias in node.names:
+                table[alias.asname or alias.name] = (target, alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    table[alias.asname] = (alias.name, None)
+                else:
+                    head = alias.name.split(".")[0]
+                    table[head] = (head, None)
+    return table
+
+
+def _resolve_class_name(
+    parts: Sequence[str],
+    module: str,
+    records: Dict[Tuple[str, str], _ClassRecord],
+    imports: Dict[str, Tuple[str, Optional[str]]],
+) -> Optional[Tuple[str, str]]:
+    """Resolve a base expression to ``(module, class name)`` when it is local."""
+    if not parts:
+        return None
+    root = parts[0]
+    if (module, root) in records:
+        base: Tuple[str, Optional[str]] = (module, root)
+    elif root in imports:
+        base = imports[root]
+    else:
+        return None
+    if len(parts) == 1:
+        return (base[0], base[1]) if base[1] else None
+    current = base[0] + (("." + base[1]) if base[1] else "")
+    for attribute in parts[1:-1]:
+        current += "." + attribute
+    return (current, parts[-1])
+
+
+def _scope(subject: ExpressionSubject, module: str) -> str:
+    """``specific`` for the implementation package, ``generic`` otherwise."""
+    prefix = subject.impl_module_prefix
+    if prefix and (module == prefix or module.startswith(prefix + ".")):
+        return "specific"
+    return "generic"
+
+
+def _capability_class_graph(
+    subject: ExpressionSubject,
+) -> Tuple[
+    Dict[Tuple[str, str], _ClassRecord],
+    Dict[Tuple[str, str], Tuple[Tuple[str, str], ...]],
+    Dict[Tuple[str, str], bool],
+]:
+    """Class records, resolved local bases, and whether each is a capability class."""
+    records: Dict[Tuple[str, str], _ClassRecord] = {}
+    imports: Dict[str, Dict[str, Tuple[str, Optional[str]]]] = {}
+    for root_module, module, relative, tree in _module_files(subject):
+        imports[module] = _import_table(tree, module)
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            own = False
+            for method in _methods(node):
+                if method.name.startswith(CAPABILITY_PREFIX) or method.name.startswith(
+                    VALIDATOR_PREFIX
+                ):
+                    own = True
+                elif _is_formatter(method.name):
+                    own = True
+            markers = _markers(node)
+            container = False
+            kind = markers.get(KIND_MARKER)
+            if kind is not None:
+                ok, value = _literal(kind)
+                container = ok and value == CONTAINER_KIND
+            records[(module, node.name)] = _ClassRecord(
+                module=module,
+                name=node.name,
+                relative=relative,
+                root_module=root_module,
+                bases=tuple(node.bases),
+                own_capability=own,
+                container=container,
+            )
+    resolved: Dict[Tuple[str, str], Tuple[Tuple[str, str], ...]] = {}
+    for key, record in records.items():
+        found: List[Tuple[str, str]] = []
+        for base in record.bases:
+            target = _resolve_class_name(
+                _flatten_class_name(base),
+                record.module,
+                records,
+                imports[record.module],
+            )
+            if target is not None and target in records and target not in found:
+                found.append(target)
+        resolved[key] = tuple(found)
+    capability = {key: record.own_capability for key, record in records.items()}
+    changed = True
+    while changed:
+        changed = False
+        for key in records:
+            if capability[key]:
+                continue
+            if any(capability[base] for base in resolved[key]):
+                capability[key] = True
+                changed = True
+    return records, resolved, capability
+
+
+def capability_composition_offenders(subject: ExpressionSubject) -> List[Finding]:
+    """Generic classes are pure; specific ones realize one generic at most."""
+    records, resolved, capability = _capability_class_graph(subject)
+    findings: List[Finding] = []
+    derived_from: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+    for key, record in records.items():
+        if not capability[key]:
+            continue
+        bases = [base for base in resolved[key] if capability[base]]
+        scope = _scope(subject, record.module)
+        if scope == "generic":
+            # A container is the formal model's aggregate of finer domains, so
+            # it may compose generic subsets. It still may never borrow a
+            # specific class: that is the generic/specific mixing the rule bans.
+            for base in bases:
+                if record.container and _scope(subject, records[base].module) == "generic":
+                    continue
+                findings.append(
+                    _finding(
+                        "GRP-10",
+                        record.root_module,
+                        record.relative,
+                        "generic capability class {0} inherits {1}".format(
+                            record.name, records[base].name
+                        ),
+                    )
+                )
+            continue
+        if len(bases) > 1:
+            findings.append(
+                _finding(
+                    "GRP-10",
+                    record.root_module,
+                    record.relative,
+                    "specific capability class {0} inherits several capability classes".format(
+                        record.name
+                    ),
+                )
+            )
+        for base in bases:
+            if _scope(subject, records[base].module) == "specific":
+                findings.append(
+                    _finding(
+                        "GRP-10",
+                        record.root_module,
+                        record.relative,
+                        "specific capability class {0} inherits specific class {1}".format(
+                            record.name, records[base].name
+                        ),
+                    )
+                )
+            else:
+                derived_from.setdefault(base, []).append(key)
+    for generic, specifics in derived_from.items():
+        if len(specifics) <= 1:
+            continue
+        for key in specifics:
+            findings.append(
+                _finding(
+                    "GRP-10",
+                    records[key].root_module,
+                    records[key].relative,
+                    "generic capability class {0} is inherited by several specific classes".format(
+                        records[generic].name
+                    ),
+                )
+            )
+    return _unique(findings)
+
+
+def test_capability_classes_do_not_mix_groups(subject: ExpressionSubject) -> None:
+    """A generic class is pure; a specific class realizes one generic at most."""
+    _assert_against_baseline("GRP-10", capability_composition_offenders(subject), subject)

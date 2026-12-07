@@ -178,6 +178,15 @@ RULES: Tuple[Rule, ...] = (
             "core-not-mirrored::test_group_member_contract.py",
         ),
     ),
+    Rule(
+        "GRP-10",
+        "Capability classes never mix groups: a generic class is pure, a "
+        "specific class is pure or derives from exactly one generic class, "
+        "and one generic class is derived from by at most one specific class.",
+        (_MRO, _CLASS_DICT),
+        "enforced",
+        ("contracts/capability.py::test_capability_classes_do_not_mix_groups",),
+    ),
     # -- resolution ---------------------------------------------------------
     Rule(
         "RSV-01",
