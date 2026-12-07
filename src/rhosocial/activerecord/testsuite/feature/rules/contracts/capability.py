@@ -1691,6 +1691,11 @@ MIGRATION_BASELINE: Tuple[str, ...] = (
     "GRP-10|dialect/protocols/sqlxml/xml_querying.py|b39914a6f4d1|54bc3970d37e",
     "GRP-10|dialect/protocols/sqlxml/xml_querying.py|ec67f8d2009e|54bc3970d37e",
     "GRP-10|dialect/protocols/sqlxml/xml_querying.py|f39682a0e9d2|54bc3970d37e",
+    # ClickHouse's table-engine capability container is also used as a base by
+    # two backend-local rendering mixins; both predate the partition work and
+    # are unrelated to it.
+    "GRP-10|mixins/ddl_table_engine.py|983b2ddb6869|075ab22c2bc7",
+    "GRP-10|mixins/ddl_table_engine.py|f258e73fe13e|075ab22c2bc7",
 )
 
 
