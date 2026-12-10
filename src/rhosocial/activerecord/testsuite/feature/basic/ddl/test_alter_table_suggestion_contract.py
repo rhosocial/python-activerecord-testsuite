@@ -20,6 +20,7 @@ from rhosocial.activerecord.backend.suggestion import (
     SuggestionValueState,
     TableAdvisory,
     TableObjectOperation,
+    dialect_transactional_ddl,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     AlterTableSuggestionSupport,
@@ -63,7 +64,7 @@ def test_alter_suggestion_plan_agrees_with_the_dialect(ddl_dialect):
     else:
         assert answer.statements
 
-    transactional = ddl_dialect.supports_transactional_ddl()
+    transactional = dialect_transactional_ddl(ddl_dialect)
     if transactional:
         assert answer.failure_policy is FailurePolicy.ATOMIC
     else:
