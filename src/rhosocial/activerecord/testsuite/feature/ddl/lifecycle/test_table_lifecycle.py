@@ -9,19 +9,36 @@ and the table really exists (or really does not) afterwards.
 """
 import pytest
 
+from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRole
 from rhosocial.activerecord.base import TableDDLOperation
+
+
+def _query_reaches_table(model) -> bool:
+    """Prove the table exists by reaching it, when the catalog cannot answer."""
+    backend = model.backend()
+    try:
+        sql, params = model.query().limit(0).to_sql()
+        backend.execute(sql, params)
+    except DatabaseError:
+        return False
+    return True
 
 
 def _table_exists(model) -> bool:
     """Whether the model's table exists, tolerating unquoted-name casing.
 
     Firebird, Oracle and other engines store an unquoted identifier in its
-    folded case, so a lookup by the declaration's spelling can miss it.
+    folded case, so a lookup by the declaration's spelling can miss it.  A
+    catalogue that cannot answer for a live table (the BigQuery emulator
+    serves no ``INFORMATION_SCHEMA.ddl``) falls back to a zero-row query.
     """
     introspector = model.backend().introspector
     name = model.table_name()
-    return introspector.table_exists(name) or introspector.table_exists(name.upper())
+    try:
+        return introspector.table_exists(name) or introspector.table_exists(name.upper())
+    except DatabaseError:
+        return _query_reaches_table(model)
 
 
 @pytest.fixture(autouse=True)

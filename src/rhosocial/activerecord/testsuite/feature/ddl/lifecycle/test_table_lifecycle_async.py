@@ -6,17 +6,32 @@ await points differ.
 """
 import pytest
 
+from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRole
 from rhosocial.activerecord.base import TableDDLOperation
+
+
+async def _query_reaches_table(model) -> bool:
+    """Prove the table exists by reaching it, when the catalog cannot answer."""
+    backend = model.backend()
+    try:
+        sql, params = model.query().limit(0).to_sql()
+        await backend.execute(sql, params)
+    except DatabaseError:
+        return False
+    return True
 
 
 async def _table_exists(model) -> bool:
     """Whether the model's table exists, tolerating unquoted-name casing."""
     introspector = model.backend().introspector
     name = model.table_name()
-    return bool(await introspector.table_exists(name)) or bool(
-        await introspector.table_exists(name.upper())
-    )
+    try:
+        return bool(await introspector.table_exists(name)) or bool(
+            await introspector.table_exists(name.upper())
+        )
+    except DatabaseError:
+        return await _query_reaches_table(model)
 
 
 async def _drop_if_present(model) -> None:
