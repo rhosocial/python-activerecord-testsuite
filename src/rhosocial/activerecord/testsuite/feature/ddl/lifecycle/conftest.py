@@ -56,7 +56,7 @@ def database(database_config):
 
 
 @pytest.fixture(name="lifecycle_item")
-def lifecycle_item(database_config):
+def lifecycle_item(database_config, database):
     """The synchronous model bound to this directory's scenario."""
     scenario, config, _name = database_config
     LifecycleItem.configure(config, scenario.backend_class)
@@ -65,7 +65,7 @@ def lifecycle_item(database_config):
 
 
 @pytest.fixture(name="async_lifecycle_item")
-async def async_lifecycle_item(database_config):
+async def async_lifecycle_item(database_config, database):
     """The asynchronous model bound to this directory's scenario."""
     scenario, config, _name = database_config
     await AsyncLifecycleItem.configure(config, scenario.async_backend_class)
