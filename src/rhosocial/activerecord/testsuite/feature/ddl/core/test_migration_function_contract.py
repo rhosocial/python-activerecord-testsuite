@@ -5,6 +5,7 @@ The contract is about the mechanism, not a process: a decorated function may
 declare DDL, and a runner may render it without writing.  No backend needs to
 ship an orchestrator for this to work.
 """
+
 from rhosocial.activerecord.field import IntegerPKMixin
 
 try:  # Python 3.8 has no typing.Annotated
@@ -52,9 +53,9 @@ class ContractUser(IntegerPKMixin, ActiveRecord):
     @migration("v001_contract_users")
     def create_table(cls, ctx):
         if ctx.direction == MigrationDirection.UP:
-            ctx.apply(cls.create_table_statement(backend=ctx.backend))
+            ctx.apply(cls.migrator(backend=ctx.backend).create_statement())
         else:
-            ctx.apply(cls.drop_table_statement(backend=ctx.backend, if_exists=True))
+            ctx.apply(cls.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 class AsyncContractUser(IntegerPKMixin, AsyncActiveRecord):
@@ -69,9 +70,9 @@ class AsyncContractUser(IntegerPKMixin, AsyncActiveRecord):
     @migration("v001_contract_users_async")
     async def create_table(cls, ctx):
         if ctx.direction == MigrationDirection.UP:
-            await ctx.apply(cls.create_table_statement(backend=ctx.backend))
+            await ctx.apply(cls.migrator(backend=ctx.backend).create_statement())
         else:
-            await ctx.apply(cls.drop_table_statement(backend=ctx.backend, if_exists=True))
+            await ctx.apply(cls.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 class LegacyNamedMigration(NamedMigration):

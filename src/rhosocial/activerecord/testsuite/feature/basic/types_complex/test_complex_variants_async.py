@@ -20,7 +20,6 @@ from rhosocial.activerecord.backend.expression.types import (
     IntervalType,
     XmlType,
 )
-from rhosocial.activerecord.base.derivation import build_create_table_statement
 from rhosocial.activerecord.base.fields import UseAdapter, UseSqlType
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
@@ -124,11 +123,11 @@ def test_async_annotated_declarations_match_sync():
 
 def test_async_twins_derive_identical_ddl(database, schema):
     dialect = database.dialect
-    assert build_create_table_statement(AsyncComplexRow, dialect).to_sql() == (
-        build_create_table_statement(ComplexRow, dialect).to_sql()
+    assert AsyncComplexRow.migrator(dialect=dialect).create_statement().to_sql() == (
+        ComplexRow.migrator(dialect=dialect).create_statement().to_sql()
     )
-    assert build_create_table_statement(AsyncComplexRowAnnotated, dialect).to_sql() == (
-        build_create_table_statement(ComplexRowAnnotated, dialect).to_sql()
+    assert AsyncComplexRowAnnotated.migrator(dialect=dialect).create_statement().to_sql() == (
+        ComplexRowAnnotated.migrator(dialect=dialect).create_statement().to_sql()
     )
 
 

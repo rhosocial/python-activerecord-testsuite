@@ -24,10 +24,6 @@ from rhosocial.activerecord.backend.suggestion import (
     ReturningScope,
 )
 from rhosocial.activerecord.base import DeletedRecordSnapshot
-from rhosocial.activerecord.base.derivation import (
-    build_create_table_statement,
-    build_drop_table_statement,
-)
 
 from ..fixtures.user_models import GeneratedSnapshotUser
 
@@ -237,8 +233,8 @@ class TestGeneratedColumnSnapshot:
         drop = None
         try:
             try:
-                create = build_create_table_statement(GeneratedSnapshotUser, backend.dialect)
-                drop = build_drop_table_statement(GeneratedSnapshotUser, backend.dialect)
+                create = GeneratedSnapshotUser.migrator(dialect=backend.dialect).create_statement()
+                drop = GeneratedSnapshotUser.migrator(dialect=backend.dialect).drop_statement()
                 backend.execute(*create.to_sql(), options=DDL)
                 created = True
             except (DatabaseError, UnsupportedFeatureError) as exc:

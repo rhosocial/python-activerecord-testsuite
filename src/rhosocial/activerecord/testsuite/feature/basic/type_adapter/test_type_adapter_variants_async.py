@@ -8,7 +8,6 @@ the awaited save/read calls.
 
 import pytest
 from rhosocial.activerecord.base import UseAdapter, UseColumn, UseColumnType
-from rhosocial.activerecord.base.derivation import build_create_table_statement
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -75,21 +74,21 @@ class TestAsyncTypeAdapterVariants:
         """Renaming and adapting do not change the derived DDL (P2)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = build_create_table_statement(async_adapter_row_class, dialect).to_sql()
-        annotated_ddl = build_create_table_statement(
-            async_adapter_row_annotated_class, dialect
-        ).to_sql()
+        bare_ddl = async_adapter_row_class.migrator(dialect=dialect).create_statement().to_sql()
+        annotated_ddl = (
+            async_adapter_row_annotated_class.migrator(dialect=dialect).create_statement().to_sql()
+        )
         assert bare_ddl == annotated_ddl
 
     async def test_sync_async_twins_derive_identical_ddl(self, database):
         """A one-sided sync/async drift must fail (P4)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert build_create_table_statement(AdapterRow, dialect).to_sql() == (
-            build_create_table_statement(AsyncAdapterRow, dialect).to_sql()
+        assert AdapterRow.migrator(dialect=dialect).create_statement().to_sql() == (
+            AsyncAdapterRow.migrator(dialect=dialect).create_statement().to_sql()
         )
-        assert build_create_table_statement(AdapterRowAnnotated, dialect).to_sql() == (
-            build_create_table_statement(AsyncAdapterRowAnnotated, dialect).to_sql()
+        assert AdapterRowAnnotated.migrator(dialect=dialect).create_statement().to_sql() == (
+            AsyncAdapterRowAnnotated.migrator(dialect=dialect).create_statement().to_sql()
         )
 
     async def test_both_variants_round_trip_values(

@@ -1,0 +1,68 @@
+# src/rhosocial/activerecord/testsuite/feature/ddl/lifecycle/test_table_lifecycle.py
+"""The model-level CREATE/DROP chain, run against the configured backend.
+
+The chain is the backend's own answer: it may be one statement or several,
+and it may or may not be able to roll back.  These tests assert the contract
+that holds on every engine -- the statements the plan carries are the statements
+that run, the failure policy agrees with the backend's transactional-DDL answer,
+and the table really exists (or really does not) afterwards.
+"""
+import pytest
+
+from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRole
+from rhosocial.activerecord.base import TableDDLOperation
+
+
+@pytest.fixture(autouse=True)
+def no_lifecycle_table(lifecycle_item):
+    """Start and end every test with the table absent."""
+    model = lifecycle_item
+    if model.backend().introspector.table_exists(model.table_name()):
+        model.migrator().drop_table()
+    yield
+    if model.backend().introspector.table_exists(model.table_name()):
+        model.migrator().drop_table()
+
+
+def test_create_table_runs_the_backends_ordered_chain(lifecycle_item):
+    model = lifecycle_item
+    result = model.migrator().create_table()
+
+    assert result.operation is TableDDLOperation.CREATE
+    assert result.plan.table_name == model.table_name()
+    assert result.plan.statements
+    assert result.count == len(result.plan.statements)
+    assert TableStepRole.TABLE in result.plan.step_roles
+
+    # The promise is the backend's own transactional-DDL answer, never a guess.
+    assert result.plan.is_atomic is result.plan.transactional_ddl
+    if result.plan.is_atomic:
+        assert result.advisories == ()
+    elif result.count > 1:
+        assert TableAdvisory.NON_TRANSACTIONAL_CHAIN in result.advisories
+        assert TableAdvisory.NO_SUCCESS_GUARANTEE in result.advisories
+
+    assert model.backend().introspector.table_exists(model.table_name())
+
+
+def test_create_table_dry_run_applies_nothing(lifecycle_item):
+    model = lifecycle_item
+    result = model.migrator().create_table(dry_run=True)
+
+    assert result.dry_run is True
+    assert result.count == len(result.plan.statements)
+    assert result.statements_sql()
+    assert not model.backend().introspector.table_exists(model.table_name())
+
+
+def test_drop_table_runs_the_reverse_chain(lifecycle_item):
+    model = lifecycle_item
+    model.migrator().create_table()
+
+    result = model.migrator().drop_table()
+
+    assert result.operation is TableDDLOperation.DROP
+    assert result.plan.table_name == model.table_name()
+    assert result.count == len(result.plan.statements)
+    assert result.plan.is_atomic is result.plan.transactional_ddl
+    assert not model.backend().introspector.table_exists(model.table_name())

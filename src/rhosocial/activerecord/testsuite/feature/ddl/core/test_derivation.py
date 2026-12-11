@@ -9,7 +9,6 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
     TableUniqueConstraint,
 )
 from rhosocial.activerecord.base import ModelDDLDeclaration, UseSqlType
-from rhosocial.activerecord.base.derivation import build_create_table_statement
 
 
 def _constraint_branches(model, field):
@@ -36,19 +35,15 @@ class TestZeroDeclarationDerivation:
         )
 
     def test_primary_key_and_nullability_declarations(self, bare_class):
-        assert ColumnPrimaryKeyConstraint in _constraint_branches(
-            bare_class, "id"
-        )
+        assert ColumnPrimaryKeyConstraint in _constraint_branches(bare_class, "id")
         assert ColumnNotNullConstraint in _constraint_branches(bare_class, "name")
-        assert ColumnNotNullConstraint not in _constraint_branches(
-            bare_class, "note"
-        )
+        assert ColumnNotNullConstraint not in _constraint_branches(bare_class, "note")
 
     def test_bare_model_builds_a_statement_from_suggestions(self, bare_class, database):
         """A zero-declaration model must build real DDL via the suggestion
         tables, not just expose source declarations."""
         dialect = database.dialect
-        sql = build_create_table_statement(bare_class, dialect).to_sql()[0]
+        sql = bare_class.migrator(dialect=dialect).create_statement().to_sql()[0]
         # Identifier casing is backend policy (e.g. Firebird/Oracle uppercase
         # and quote identifiers), so compare case-insensitively.
         sql_lower = sql.lower()
@@ -63,9 +58,7 @@ class TestGenericDeclarationDerivation:
         assert isinstance(code_type, UseSqlType)
         assert code_type.data_type.name == "varchar"
         assert code_type.data_type.length == 32
-        assert ColumnCheckConstraint in _constraint_branches(
-            spec_order_class, "status"
-        )
+        assert ColumnCheckConstraint in _constraint_branches(spec_order_class, "status")
 
         unique = next(
             constraint
@@ -82,9 +75,7 @@ class TestGenericDeclarationDerivation:
 
 class TestCapabilityDeclarationDerivation:
     def test_capability_declarations_remain_available(self, capability_class):
-        assert capability_class.table_indexes()[0].name == (
-            "ix_ddl_capability_posts_title"
-        )
+        assert capability_class.table_indexes()[0].name == ("ix_ddl_capability_posts_title")
         assert capability_class.generated_column("double_views") is not None
         assert capability_class.column_indexes("title") == []
 

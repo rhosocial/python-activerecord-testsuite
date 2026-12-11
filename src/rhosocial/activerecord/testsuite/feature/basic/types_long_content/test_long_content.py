@@ -8,10 +8,6 @@ the sync/async DDL parity required by P4.
 """
 
 from rhosocial.activerecord.backend.impl.dummy.dialect import DummyDialect
-from rhosocial.activerecord.base.derivation import (
-    build_create_table_statement,
-    build_drop_table_statement,
-)
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -122,5 +118,7 @@ def test_a_refused_concept_names_its_column_and_switch():
 def test_sync_async_twins_derive_identical_ddl():
     """P4: the two twins must not drift on either DDL statement."""
     dialect = DummyDialect()
-    for builder in (build_create_table_statement, build_drop_table_statement):
-        assert builder(LongRow, dialect).to_sql() == builder(AsyncLongRow, dialect).to_sql()
+    for method in ("create_statement", "drop_statement"):
+        sync = getattr(LongRow.migrator(dialect=dialect), method)()
+        async_twin = getattr(AsyncLongRow.migrator(dialect=dialect), method)()
+        assert sync.to_sql() == async_twin.to_sql()

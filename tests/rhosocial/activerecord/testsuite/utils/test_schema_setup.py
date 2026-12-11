@@ -263,19 +263,32 @@ def test_failed_truncate_falls_back_to_idempotent_create():
     assert fixture.create_table.table_options.or_replace is True
 
 
-def test_adapt_model_fixtures_skips_projections_and_keeps_indexes(monkeypatch):
+def test_adapt_model_fixtures_skips_projections_and_keeps_indexes():
     """Basic-feature ``TableFixture`` objects are adapted without DDL replay."""
     create_stmt = FakeStatement("CREATE TABLE t (id INT)")
     drop_stmt = FakeStatement("DROP TABLE t")
     index_stmt = FakeStatement("CREATE INDEX ix_t ON t (id)")
-    monkeypatch.setattr(schema_setup, "build_create_table_statement", lambda s, d: create_stmt)
-    monkeypatch.setattr(schema_setup, "build_drop_table_statement", lambda s, d: drop_stmt)
-    monkeypatch.setattr(schema_setup, "build_create_index_statements", lambda s, d: (index_stmt,))
+
+    class _FakeSource:
+        """A declaration source exposing only the manager entry point."""
+
+        def migrator(self, *, backend=None, dialect=None):
+            return _FakeManager()
+
+    class _FakeManager:
+        def create_statement(self):
+            return create_stmt
+
+        def drop_statement(self):
+            return drop_stmt
+
+        def create_index_statements(self):
+            return (index_stmt,)
 
     dialect = CapabilityDialect(truncate=True)
     database = FakeDatabase(dialect)
     fixtures = (
-        SimpleNamespace(source=object(), table="t"),
+        SimpleNamespace(source=_FakeSource(), table="t"),
         SimpleNamespace(source=None, table="a_projection"),
     )
 

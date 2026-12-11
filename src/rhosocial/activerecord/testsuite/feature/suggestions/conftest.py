@@ -10,10 +10,6 @@ import pytest
 
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.base.derivation import (
-    build_create_table_statement,
-    build_drop_table_statement,
-)
 from rhosocial.activerecord.testsuite.feature.suggestions.fixtures.operations import (
     suggestion_fixtures,
 )
@@ -77,11 +73,11 @@ def dialect(database):
 def suggestion_schema(database):
     """Create the three scenario tables, then drop them."""
     create_statements = tuple(
-        build_create_table_statement(fixture.source, database.dialect)
+        fixture.source.migrator(dialect=database.dialect).create_statement()
         for fixture in suggestion_fixtures()
     )
     drop_statements = tuple(
-        build_drop_table_statement(fixture.source, database.dialect)
+        fixture.source.migrator(dialect=database.dialect).drop_statement()
         for fixture in suggestion_fixtures()
     )
     for statement in create_statements:

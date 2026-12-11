@@ -9,7 +9,7 @@ fixtures.
 Expression names are imported under short aliases so the definitions stay
 readable.
 """
-from rhosocial.activerecord.base.derivation import integer_auto_increment_parts  # noqa: E402
+
 from rhosocial.activerecord.field import IntegerPKMixin
 
 from typing import Optional
@@ -20,18 +20,9 @@ from rhosocial.activerecord.backend.adapters.geometry import Geometry, Point
 from rhosocial.activerecord.backend.adapters.network import MacAddress
 from rhosocial.activerecord.backend.adapters.range import Multirange, Range
 from rhosocial.activerecord.backend.adapters.vector import Vector
-from rhosocial.activerecord.backend.expression import ColumnConstraint as Constraint
-from rhosocial.activerecord.backend.expression import ColumnDefinition as Column
-from rhosocial.activerecord.backend.expression import CreateTableStatement as CreateTable
-from rhosocial.activerecord.backend.expression import DropTableStatement as DropTable
-from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.statements import (
-    ColumnPrimaryKeyConstraint as PrimaryKey,
-)
 from rhosocial.activerecord.backend.expression.types import (
     ArrayType,
 )
-from rhosocial.activerecord.backend.expression.types import IntegerType as Int
 from rhosocial.activerecord.backend.expression.types import TextType as Text
 from rhosocial.activerecord.backend.expression.types import VarCharType
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
@@ -137,12 +128,6 @@ class NeutralTypesFixture:
     async_model = AsyncNeutralTypes
 
     def __init__(self, dialect):
-        from rhosocial.activerecord.base.derivation import (
-            build_create_table_statement,
-            build_drop_table_statement,
-        )
-
         self.dialect = dialect
-        self.create_table = build_create_table_statement(self.model, dialect)
-        self.drop_table = build_drop_table_statement(self.model, dialect)
-
+        self.create_table = self.model.migrator(dialect=dialect).create_statement()
+        self.drop_table = self.model.migrator(dialect=dialect).drop_statement()

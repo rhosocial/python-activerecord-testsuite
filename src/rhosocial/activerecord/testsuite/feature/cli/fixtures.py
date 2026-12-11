@@ -1,5 +1,6 @@
 # src/rhosocial/activerecord/testsuite/feature/cli/fixtures.py
 """CLI-specific models that do not need new database schemas."""
+
 from rhosocial.activerecord.field import IntegerPKMixin
 
 try:  # Python 3.8 has no typing.Annotated
@@ -94,72 +95,78 @@ class AsyncCLIMigrateProbeChild(IntegerPKMixin, AsyncActiveRecord):
 @migration(MIGRATE_PROBE_VERSION)
 def migrate_probe_create(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(CLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        ctx.apply(CLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 @migration(MIGRATE_CHILD_VERSION, dependencies=(MIGRATE_PROBE_VERSION,))
 def migrate_probe_child(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(CLIMigrateProbeChild.create_table_statement(backend=ctx.backend))
+        ctx.apply(CLIMigrateProbeChild.migrator(backend=ctx.backend).create_statement())
     else:
-        ctx.apply(CLIMigrateProbeChild.drop_table_statement(backend=ctx.backend, if_exists=True))
+        ctx.apply(CLIMigrateProbeChild.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 @migration(MIGRATE_DUP_VERSION)
 def migrate_probe_dup_a(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(CLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        ctx.apply(CLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 @migration(MIGRATE_DUP_VERSION)
 def migrate_probe_dup_b(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(CLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        ctx.apply(CLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 @migration(MIGRATE_SYNC_ONLY_VERSION)
 def migrate_probe_sync_only(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(CLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        ctx.apply(CLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        ctx.apply(CLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True))
 
 
 @migration(MIGRATE_PROBE_VERSION)
 async def async_migrate_probe_create(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(AsyncCLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        await ctx.apply(AsyncCLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        await ctx.apply(AsyncCLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        await ctx.apply(
+            AsyncCLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True)
+        )
 
 
 @migration(MIGRATE_CHILD_VERSION, dependencies=(MIGRATE_PROBE_VERSION,))
 async def async_migrate_probe_child(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(AsyncCLIMigrateProbeChild.create_table_statement(backend=ctx.backend))
+        await ctx.apply(AsyncCLIMigrateProbeChild.migrator(backend=ctx.backend).create_statement())
     else:
         await ctx.apply(
-            AsyncCLIMigrateProbeChild.drop_table_statement(backend=ctx.backend, if_exists=True)
+            AsyncCLIMigrateProbeChild.migrator(backend=ctx.backend).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_DUP_VERSION)
 async def async_migrate_probe_dup_a(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(AsyncCLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        await ctx.apply(AsyncCLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        await ctx.apply(AsyncCLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        await ctx.apply(
+            AsyncCLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True)
+        )
 
 
 @migration(MIGRATE_DUP_VERSION)
 async def async_migrate_probe_dup_b(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(AsyncCLIMigrateProbe.create_table_statement(backend=ctx.backend))
+        await ctx.apply(AsyncCLIMigrateProbe.migrator(backend=ctx.backend).create_statement())
     else:
-        await ctx.apply(AsyncCLIMigrateProbe.drop_table_statement(backend=ctx.backend, if_exists=True))
+        await ctx.apply(
+            AsyncCLIMigrateProbe.migrator(backend=ctx.backend).drop_statement(if_exists=True)
+        )

@@ -12,7 +12,6 @@ Sync and async halves share one mixin per variant (P4).
 
 import pytest
 from rhosocial.activerecord.base import UseAdapter, UseColumn, UseColumnType
-from rhosocial.activerecord.base.derivation import build_create_table_statement
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -73,8 +72,10 @@ class TestTypeAdapterVariants:
         """Renaming and adapting do not change the derived DDL (P2)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = build_create_table_statement(adapter_row_class, dialect).to_sql()
-        annotated_ddl = build_create_table_statement(adapter_row_annotated_class, dialect).to_sql()
+        bare_ddl = adapter_row_class.migrator(dialect=dialect).create_statement().to_sql()
+        annotated_ddl = (
+            adapter_row_annotated_class.migrator(dialect=dialect).create_statement().to_sql()
+        )
         assert bare_ddl == annotated_ddl
 
     def test_sync_async_twins_derive_identical_ddl(
@@ -88,11 +89,13 @@ class TestTypeAdapterVariants:
 
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert build_create_table_statement(adapter_row_class, dialect).to_sql() == (
-            build_create_table_statement(AsyncAdapterRow, dialect).to_sql()
+        assert adapter_row_class.migrator(dialect=dialect).create_statement().to_sql() == (
+            AsyncAdapterRow.migrator(dialect=dialect).create_statement().to_sql()
         )
-        assert build_create_table_statement(adapter_row_annotated_class, dialect).to_sql() == (
-            build_create_table_statement(AsyncAdapterRowAnnotated, dialect).to_sql()
+        assert adapter_row_annotated_class.migrator(
+            dialect=dialect
+        ).create_statement().to_sql() == (
+            AsyncAdapterRowAnnotated.migrator(dialect=dialect).create_statement().to_sql()
         )
 
     def test_both_variants_round_trip_values(

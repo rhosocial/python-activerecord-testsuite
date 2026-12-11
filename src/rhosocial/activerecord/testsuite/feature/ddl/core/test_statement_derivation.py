@@ -17,17 +17,12 @@ from rhosocial.activerecord.base import (
     UseIndex,
     UseSqlType,
 )
-from rhosocial.activerecord.base.derivation import (
-    build_create_index_statements,
-    build_create_table_statement,
-    build_drop_index_statements,
-    build_drop_table_statement,
-)
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
 
 class DerivationItem(ActiveRecord):
     __primary_key__ = "id"
+
     @classmethod
     def table_name(cls):
         return "ddl_derivation_items"
@@ -46,6 +41,7 @@ class DerivationItem(ActiveRecord):
 
 class AsyncDerivationItem(AsyncActiveRecord):
     __primary_key__ = "id"
+
     @classmethod
     def table_name(cls):
         return "ddl_derivation_items"
@@ -63,7 +59,7 @@ class AsyncDerivationItem(AsyncActiveRecord):
 
 
 def _create_sql(model, dialect, **kwargs):
-    statement = build_create_table_statement(model, dialect, **kwargs)
+    statement = model.migrator(dialect=dialect).create_statement(**kwargs)
     return statement.to_sql()[0]
 
 
@@ -117,7 +113,7 @@ def test_column_order_is_owned_by_the_caller(ddl_dialect):
 
 def test_column_order_must_cover_every_column(ddl_dialect):
     with pytest.raises(ValueError, match="missing column"):
-        build_create_table_statement(DerivationItem, ddl_dialect, column_order=["id"])
+        DerivationItem.migrator(dialect=ddl_dialect).create_statement(column_order=["id"])
 
 
 def test_indexes_are_separate_statements_by_default(ddl_dialect):
@@ -127,9 +123,9 @@ def test_indexes_are_separate_statements_by_default(ddl_dialect):
     name; rendering nothing would be a silent drop, which the derivation must
     never do.
     """
-    indexes = build_create_index_statements(DerivationItem, ddl_dialect)
+    indexes = DerivationItem.migrator(dialect=ddl_dialect).create_index_statements()
     assert len(indexes) == 1
-    drops = build_drop_index_statements(DerivationItem, ddl_dialect)
+    drops = DerivationItem.migrator(dialect=ddl_dialect).drop_index_statements()
     assert len(drops) == 1
 
     if _supports(ddl_dialect, "supports_create_index"):
@@ -146,7 +142,7 @@ def test_indexes_are_separate_statements_by_default(ddl_dialect):
 
 
 def test_drop_table_statement_names_the_table(ddl_dialect):
-    sql = build_drop_table_statement(DerivationItem, ddl_dialect).to_sql()[0]
+    sql = DerivationItem.migrator(dialect=ddl_dialect).drop_statement().to_sql()[0]
     assert "DROP TABLE" in sql.upper()
     assert "ddl_derivation_items" in sql.lower()
 
@@ -157,9 +153,9 @@ def test_async_model_derives_the_same_statements(ddl_dialect):
     # index capabilities the sync twin does.
     sql = _create_sql(AsyncDerivationItem, ddl_dialect)
     assert "ddl_derivation_items" in sql.lower()
-    indexes = build_create_index_statements(AsyncDerivationItem, ddl_dialect)
+    indexes = AsyncDerivationItem.migrator(dialect=ddl_dialect).create_index_statements()
     assert len(indexes) == 1
-    drops = build_drop_index_statements(AsyncDerivationItem, ddl_dialect)
+    drops = AsyncDerivationItem.migrator(dialect=ddl_dialect).drop_index_statements()
     assert len(drops) == 1
 
     if _supports(ddl_dialect, "supports_create_index"):

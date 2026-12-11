@@ -35,11 +35,6 @@ from typing import Any, Iterable, Optional, Sequence, Tuple
 
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.base.derivation import (
-    build_create_index_statements,
-    build_create_table_statement,
-    build_drop_table_statement,
-)
 
 from rhosocial.activerecord.testsuite.pytest_plugin.requirements import (
     MissingRequirementError,
@@ -165,9 +160,9 @@ def create_schema(backend: Any, fixtures: Iterable[TableFixture]) -> None:
     for fixture in fixtures:
         if fixture.source is None:
             continue
-        statement = build_create_table_statement(fixture.source, backend.dialect)
+        statement = fixture.source.migrator(dialect=backend.dialect).create_statement()
         backend.execute(*statement.to_sql(), options=DDL)
-        for index in build_create_index_statements(fixture.source, backend.dialect):
+        for index in fixture.source.migrator(dialect=backend.dialect).create_index_statements():
             backend.execute(*index.to_sql(), options=DDL)
 
 
@@ -181,7 +176,7 @@ def drop_schema(backend: Any, fixtures: Iterable[TableFixture]) -> None:
     for fixture in fixtures:
         if fixture.source is None:
             continue
-        statement = build_drop_table_statement(fixture.source, backend.dialect)
+        statement = fixture.source.migrator(dialect=backend.dialect).drop_statement()
         backend.execute(*statement.to_sql(), options=DDL)
 
 

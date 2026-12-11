@@ -12,7 +12,6 @@ from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
     GeneratedKeySuggestionSupport,
 )
-from rhosocial.activerecord.base.derivation import build_create_table_statement
 
 pytestmark = [
     # Both suggestion points are request-shaped (request in, plan out), so the
@@ -39,7 +38,7 @@ def test_the_default_answer_matches_the_rendered_ddl(
     ):
         pytest.skip(f"the dialect declines a generated key ({answer.reason})")
 
-    ddl = build_create_table_statement(generated_model_class, dialect).to_sql()[0].upper()
+    ddl = generated_model_class.migrator(dialect=dialect).create_statement().to_sql()[0].upper()
 
     if answer.action is GeneratedKeyAction.GENERATE:
         assert answer.clause is not None

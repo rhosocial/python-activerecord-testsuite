@@ -15,7 +15,6 @@ import pytest
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 
-from rhosocial.activerecord.base.derivation import build_create_table_statement
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_complex_models import (
     COMPLEX_FIXTURES,
     AsyncComplexRow,
@@ -87,7 +86,7 @@ def _unsupported_reason(dialect):
         if fixture.source is None:
             continue
         try:
-            build_create_table_statement(fixture.source, dialect).to_sql()
+            fixture.source.migrator(dialect=dialect).create_statement().to_sql()
         except (ValueError, TypeError) as error:
             return "{} cannot declare the complex-type tables ({})".format(
                 getattr(dialect, "name", type(dialect).__name__), error
