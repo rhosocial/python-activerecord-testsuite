@@ -13,14 +13,25 @@ from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRo
 from rhosocial.activerecord.base import TableDDLOperation
 
 
+def _table_exists(model) -> bool:
+    """Whether the model's table exists, tolerating unquoted-name casing.
+
+    Firebird, Oracle and other engines store an unquoted identifier in its
+    folded case, so a lookup by the declaration's spelling can miss it.
+    """
+    introspector = model.backend().introspector
+    name = model.table_name()
+    return introspector.table_exists(name) or introspector.table_exists(name.upper())
+
+
 @pytest.fixture(autouse=True)
 def no_lifecycle_table(lifecycle_item):
     """Start and end every test with the table absent."""
     model = lifecycle_item
-    if model.backend().introspector.table_exists(model.table_name()):
+    if _table_exists(model):
         model.migrator().drop_table()
     yield
-    if model.backend().introspector.table_exists(model.table_name()):
+    if _table_exists(model):
         model.migrator().drop_table()
 
 
@@ -42,7 +53,7 @@ def test_create_table_runs_the_backends_ordered_chain(lifecycle_item):
         assert TableAdvisory.NON_TRANSACTIONAL_CHAIN in result.advisories
         assert TableAdvisory.NO_SUCCESS_GUARANTEE in result.advisories
 
-    assert model.backend().introspector.table_exists(model.table_name())
+    assert _table_exists(model)
 
 
 def test_create_table_dry_run_applies_nothing(lifecycle_item):
@@ -52,7 +63,7 @@ def test_create_table_dry_run_applies_nothing(lifecycle_item):
     assert result.dry_run is True
     assert result.count == len(result.plan.statements)
     assert result.statements_sql()
-    assert not model.backend().introspector.table_exists(model.table_name())
+    assert not _table_exists(model)
 
 
 def test_drop_table_runs_the_reverse_chain(lifecycle_item):
@@ -65,4 +76,4 @@ def test_drop_table_runs_the_reverse_chain(lifecycle_item):
     assert result.plan.table_name == model.table_name()
     assert result.count == len(result.plan.statements)
     assert result.plan.is_atomic is result.plan.transactional_ddl
-    assert not model.backend().introspector.table_exists(model.table_name())
+    assert not _table_exists(model)
