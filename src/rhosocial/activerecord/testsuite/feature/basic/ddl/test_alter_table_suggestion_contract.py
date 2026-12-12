@@ -10,6 +10,8 @@ incomplete instead of silently dropping the rows.
 import pytest
 
 from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.statements import ColumnDefinition
+from rhosocial.activerecord.backend.expression.types import IntegerType
 from rhosocial.activerecord.backend.suggestion import (
     AlterStepRole,
     AlterTableProperty,
@@ -39,30 +41,30 @@ def test_alter_suggestion_plan_agrees_with_the_dialect(ddl_dialect):
         table=_table(ddl_dialect),
         columns=(
             ColumnChangeShape("legacy", TableObjectOperation.DROP),
-            ColumnChangeShape("code", TableObjectOperation.CREATE),
+            ColumnChangeShape(
+                "code",
+                TableObjectOperation.CREATE,
+                new_declaration=ColumnDefinition(
+                    ddl_dialect, "code", IntegerType(ddl_dialect)
+                ),
+            ),
         ),
         requested=(AlterTableProperty.COLUMNS,),
     )
     answer = ddl_dialect.suggest_alter_table(request)
     assert answer.status is SuggestionAnswerStatus.SATISFIED
-    assert answer.state in (
-        SuggestionValueState.ABSORBED,
-        SuggestionValueState.VALUED,
-    )
+    assert answer.state is SuggestionValueState.VALUED
     assert answer.is_actionable
     assert answer.ordered
     assert answer.requires_data is False
     assert answer.reports_cover((AlterTableProperty.COLUMNS,))
-
-    if answer.state is SuggestionValueState.ABSORBED:
-        roles = answer.step_roles
-        assert AlterStepRole.DROP_COLUMN in roles
-        assert AlterStepRole.ADD_COLUMN in roles
-        assert roles.index(AlterStepRole.DROP_COLUMN) < roles.index(
-            AlterStepRole.ADD_COLUMN
-        )
-    else:
-        assert answer.statements
+    assert answer.statements
+    roles = answer.step_roles
+    assert AlterStepRole.DROP_COLUMN in roles
+    assert AlterStepRole.ADD_COLUMN in roles
+    assert roles.index(AlterStepRole.DROP_COLUMN) < roles.index(
+        AlterStepRole.ADD_COLUMN
+    )
 
     transactional = dialect_transactional_ddl(ddl_dialect)
     if transactional:
@@ -82,12 +84,16 @@ def test_alter_suggestion_marks_a_backfill_as_incomplete(ddl_dialect):
             ColumnChangeShape(
                 "code",
                 TableObjectOperation.CREATE,
+                new_declaration=ColumnDefinition(
+                    ddl_dialect, "code", IntegerType(ddl_dialect)
+                ),
                 needs_backfill=True,
             ),
         ),
         requested=(AlterTableProperty.COLUMNS,),
     )
     answer = ddl_dialect.suggest_alter_table(request)
+    assert answer.state is SuggestionValueState.VALUED
     assert answer.requires_data
     assert answer.data is None
     assert not answer.is_complete
