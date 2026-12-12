@@ -13,6 +13,7 @@ import pytest
 
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
+    ColumnConstraint,
     ColumnDefinition,
     ColumnPrimaryKeyConstraint,
     CreateTableStatement,
@@ -53,7 +54,14 @@ def _declaration(ddl_dialect, table, *columns):
                 name,
                 IntegerType(ddl_dialect) if name == "id" else TextType(ddl_dialect),
                 constraints=(
-                    [ColumnPrimaryKeyConstraint(ddl_dialect)] if name == "id" else None
+                    [
+                        ColumnConstraint(
+                            ddl_dialect,
+                            branch=ColumnPrimaryKeyConstraint(ddl_dialect),
+                        )
+                    ]
+                    if name == "id"
+                    else None
                 ),
             )
         )
