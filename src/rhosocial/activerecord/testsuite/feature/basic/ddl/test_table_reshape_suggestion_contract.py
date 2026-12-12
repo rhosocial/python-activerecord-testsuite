@@ -12,9 +12,13 @@ target table they claim.
 import pytest
 
 from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.statements import (
+    ColumnDefinition,
+    ColumnPrimaryKeyConstraint,
+    CreateTableStatement,
+)
+from rhosocial.activerecord.backend.expression.types import IntegerType, TextType
 from rhosocial.activerecord.backend.suggestion import (
-    ColumnShape,
-    CreateTableRequest,
     DataCopyRequest,
     DataCopyRoute,
     DataCopySuggestion,
@@ -41,10 +45,19 @@ def _table(ddl_dialect, name):
 
 
 def _declaration(ddl_dialect, table, *columns):
-    return CreateTableRequest(
-        table=table,
-        columns=tuple(ColumnShape(name) for name in columns),
-    )
+    definitions = []
+    for name in columns:
+        definitions.append(
+            ColumnDefinition(
+                ddl_dialect,
+                name,
+                IntegerType(ddl_dialect) if name == "id" else TextType(ddl_dialect),
+                constraints=(
+                    [ColumnPrimaryKeyConstraint(ddl_dialect)] if name == "id" else None
+                ),
+            )
+        )
+    return CreateTableStatement(ddl_dialect, table, definitions)
 
 
 def _assert_refusal(answer):
@@ -114,11 +127,12 @@ def test_reshape_suggestion_is_complete_or_refused(ddl_dialect):
 
     source = _table(ddl_dialect, "ar_reshape_contract")
     target = _table(ddl_dialect, "ar_reshape_contract")
+    staging = _table(ddl_dialect, "ar_reshape_contract__staging")
     request = TableReshapeRequest(
         mode=ReshapeMode.RESHAPE,
         sources=(source,),
         targets=(target,),
-        target_declarations=(_declaration(ddl_dialect, target, "id", "code"),),
+        target_declarations=(_declaration(ddl_dialect, staging, "id", "code"),),
         staging_names=("ar_reshape_contract__staging",),
         backup_names=("ar_reshape_contract__backup",),
         column_mappings=((("id", "id"), ("code", "code")),),
@@ -179,13 +193,15 @@ def test_split_suggestion_answers_per_target_or_refuses(ddl_dialect):
     source = _table(ddl_dialect, "ar_reshape_contract")
     left = _table(ddl_dialect, "ar_reshape_contract_a")
     right = _table(ddl_dialect, "ar_reshape_contract_b")
+    left_staging = _table(ddl_dialect, "ar_reshape_contract_a__staging")
+    right_staging = _table(ddl_dialect, "ar_reshape_contract_b__staging")
     request = TableReshapeRequest(
         mode=ReshapeMode.SPLIT,
         sources=(source,),
         targets=(left, right),
         target_declarations=(
-            _declaration(ddl_dialect, left, "id", "code"),
-            _declaration(ddl_dialect, right, "id", "code"),
+            _declaration(ddl_dialect, left_staging, "id", "code"),
+            _declaration(ddl_dialect, right_staging, "id", "code"),
         ),
         staging_names=(
             "ar_reshape_contract_a__staging",
@@ -209,11 +225,12 @@ def test_merge_suggestion_answers_per_source_or_refuses(ddl_dialect):
     left = _table(ddl_dialect, "ar_reshape_contract_a")
     right = _table(ddl_dialect, "ar_reshape_contract_b")
     target = _table(ddl_dialect, "ar_reshape_contract")
+    staging = _table(ddl_dialect, "ar_reshape_contract__staging")
     request = TableReshapeRequest(
         mode=ReshapeMode.MERGE,
         sources=(left, right),
         targets=(target,),
-        target_declarations=(_declaration(ddl_dialect, target, "id", "code"),),
+        target_declarations=(_declaration(ddl_dialect, staging, "id", "code"),),
         staging_names=("ar_reshape_contract__staging",),
         backup_names=(
             "ar_reshape_contract_a__backup",
