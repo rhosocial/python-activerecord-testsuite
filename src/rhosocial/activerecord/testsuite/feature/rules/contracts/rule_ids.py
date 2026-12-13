@@ -413,6 +413,39 @@ RULES: Tuple[Rule, ...] = (
         "enforced",
         ("contracts/monkeypatch.py",),
     ),
+    Rule(
+        "SRC-05",
+        "A backend never names another backend: one implementation package "
+        "references neither its sibling's modules, its config, nor its "
+        "dialect, and the reverse is equally a defect. Relative imports are "
+        "resolved through their module first, and a dynamic import with a "
+        "literal argument is read the same way, so the spelling does not "
+        "decide whether the reference is seen.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/imports.py::test_no_backend_imports_another_backend",),
+    ),
+    Rule(
+        "SRC-06",
+        "Every Python file in a backend namespace parses. A file the "
+        "interpreter cannot read asserts nothing and would silently hide every "
+        "rule that looks at it, so a parse failure is itself the finding -- "
+        "never a file to skip.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/source.py::test_every_source_file_parses",),
+    ),
+    Rule(
+        "SRC-07",
+        "No backend source computes an identity from a spelling, or a program "
+        "from code: getattr/setattr and their family (hasattr/delattr), "
+        "eval/exec and __import__ are absent from the whole namespace, shipped "
+        "examples included. The ban is on the use, not the call -- aliasing "
+        "one and calling it later is the same construct.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/source.py::test_no_dynamic_constructs",),
+    ),
     # -- reporting ----------------------------------------------------------
     Rule(
         "RPT-01",

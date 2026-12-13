@@ -34,19 +34,12 @@ shared here may name one, count them, or assume they are installed.
 from __future__ import annotations
 
 import importlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import FrozenSet, NamedTuple, Optional, Tuple
+from typing import NamedTuple, Optional, Tuple
 
 CORE_BASE = "BaseExpression"
 CORE_EXPRESSION_MODULE = "rhosocial.activerecord.backend.expression"
-
-#: Directories whose contents are documentation, not vocabulary. A demo names a
-#: class the way its reader would, and no distribution assembles or registers
-#: anything from it. ``examples/`` is out of scope for now; those scripts are
-#: planned to move to ``docs/``, so both names are listed and the exclusion
-#: survives the move unchanged.
-DEMONSTRATION_DIRS: FrozenSet[str] = frozenset({"examples", "docs"})
 
 
 class Root(NamedTuple):
@@ -89,9 +82,6 @@ class ExpressionSubject:
     #: implementation package is then foreign, and the one-way rule needs no
     #: list of backends to state it.
     impl_module_prefix: Optional[str] = None
-
-    #: Directories whose classes are demonstrations rather than vocabulary.
-    demonstration_dirs: FrozenSet[str] = field(default=DEMONSTRATION_DIRS)
 
     @property
     def has_vocabulary_owner(self) -> bool:

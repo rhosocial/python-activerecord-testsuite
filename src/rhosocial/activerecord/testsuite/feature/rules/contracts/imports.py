@@ -29,7 +29,7 @@ assumed absent.
 #: Rules this module asserts. See ``rule_ids.py`` for what each claims,
 #: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
-RULE_IDS = ("SRC-01",)
+RULE_IDS = ("SRC-01", "SRC-05")
 
 
 
@@ -78,7 +78,7 @@ def _dynamic_name(call: ast.Call) -> str:
 
 def imported_modules(subject: ExpressionSubject) -> List[Tuple[str, int, str]]:
     """Every import inside the subject's trees, as ``(file, line, module)``."""
-    skip = set(subject.excluded_dirs) | set(subject.demonstration_dirs)
+    skip = set(subject.excluded_dirs)
     found: List[Tuple[str, int, str]] = []
     for root in subject.roots:
         for path in source_files(root.path):
@@ -176,4 +176,39 @@ def test_no_module_imports_a_foreign_implementation(subject: ExpressionSubject) 
     assert not offenders, (
         f"imports of an implementation package that {subject.label} does not own:\n"
         + "\n".join(offenders)
+    )
+
+
+def backend_of(module: str):
+    """The backend name a dotted module names, or ``None`` if it names none."""
+    if not module.startswith(IMPL_ROOT):
+        return None
+    tail = module[len(IMPL_ROOT):]
+    return tail.split(".", 1)[0] or None
+
+
+def test_no_backend_imports_another_backend(subject: ExpressionSubject) -> None:
+    """A backend never names a sibling backend, in either direction.
+
+    The same claim as the one-way rule, stated at the granularity a reader can
+    act on: one implementation package may not reference another. Relative
+    imports arrive here already resolved through their module, and a dynamic
+    import with a literal argument is read the same way, so the spelling does
+    not decide whether the reference is seen.
+
+    The generic side owns no backend, so it has no sibling to name; its own
+    layering rule covers it.
+    """
+    own_prefix = subject.impl_module_prefix
+    if own_prefix is None:
+        return
+    own = own_prefix.rsplit(".", 1)[-1]
+    offenders = []
+    for path, lineno, module in imported_modules(subject):
+        named = backend_of(module)
+        if named is not None and named != own:
+            offenders.append(f"{path}:{lineno}: imports {module}")
+    assert not offenders, (
+        f"backend {own} references another backend -- implementations do not "
+        "reach each other:\n" + "\n".join(offenders)
     )

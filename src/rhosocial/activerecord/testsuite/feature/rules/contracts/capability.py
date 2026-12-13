@@ -77,7 +77,7 @@ def _mentions_capability(node: ast.AST) -> bool:
 
 
 def _files(subject: ExpressionSubject) -> List[Tuple[Path, ast.AST]]:
-    skip = set(subject.excluded_dirs) | set(subject.demonstration_dirs)
+    skip = set(subject.excluded_dirs)
     found: List[Tuple[Path, ast.AST]] = []
     for root in subject.roots:
         for path in source_files(root.path):
@@ -212,7 +212,7 @@ class _Group(NamedTuple):
 
 def _module_files(subject: ExpressionSubject) -> List[Tuple[str, str, Path, ast.AST]]:
     """Every parsed module under the subject's roots, with its root module."""
-    skip = set(subject.excluded_dirs) | set(subject.demonstration_dirs)
+    skip = set(subject.excluded_dirs)
     found: List[Tuple[str, str, Path, ast.AST]] = []
     for root in subject.roots:
         for path in source_files(root.path):

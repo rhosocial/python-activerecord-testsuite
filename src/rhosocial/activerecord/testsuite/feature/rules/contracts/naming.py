@@ -250,7 +250,7 @@ def core_vocabulary() -> Set[Definition]:
 @lru_cache(maxsize=None)
 def _subject_tree(subject: ExpressionSubject) -> Tree:
     tree = Tree()
-    skip = set(subject.excluded_dirs) | set(subject.demonstration_dirs)
+    skip = set(subject.excluded_dirs)
     for root in subject.roots:
         tree.add_root(root, skip)
     return tree
