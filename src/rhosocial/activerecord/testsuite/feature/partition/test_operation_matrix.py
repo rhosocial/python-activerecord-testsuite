@@ -2,84 +2,83 @@
 """What each backend's answer *means*, per operation.
 
 The contract in ``test_maintenance_contract.py`` is about shape. This module is
-about content: for a given backend, which operations are native, which are
-refused, and which are structurally absent. Nothing here asserts a specific
-answer for a specific backend -- that is the backend's own live probe -- but
-every answer must be one of the three kinds.
+about content: for a given backend, an implemented operation answers as a
+native chain, a refusal, or a satisfied answer with no value. Nothing here
+asserts a specific answer for a specific backend -- that is the backend's own
+live probe -- but every answer must be one of the three kinds, and a refusal
+must name :class:`PartitionOperation` alternatives.
 """
 
 import pytest
 
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.suggestion import (
     PartitionOperation,
-    PartitionRequest,
+    PartitionRequestBase,
     PartitionStrategy,
     SuggestionAnswerStatus,
     SuggestionValueState,
+    resolve_partition_suggestion,
 )
 
+#: operation -> its request class, discovered from the shared schema.
+REQUEST_CLASSES = {
+    request_class.OPERATION: request_class
+    for request_class in PartitionRequestBase.__subclasses__()
+}
 
-def _protocol_name(operation):
-    return (
-        "Partition%sSuggestionSupport"
-        % "".join(part.capitalize() for part in operation.value.split("_"))
-    )
-
-
-def _protocol(operation):
-    import rhosocial.activerecord.backend.suggestion.protocols as protocols
-
-    return getattr(protocols, _protocol_name(operation))
+_OPERATIONS = list(PartitionOperation)
 
 
-def _answer(dialect, operation):
-    factory = getattr(PartitionRequest, "for_" + operation.value)
-    return getattr(dialect, "suggest_partition_" + operation.value)(
-        factory(PartitionStrategy.RANGE)
-    )
+def _request(dialect, operation):
+    request_class = REQUEST_CLASSES[operation]
+    if request_class.__name__ == "PartitionTableDropRequest":
+        return request_class(PartitionStrategy.RANGE, table=Table(dialect, "partition_matrix"))
+    return request_class(PartitionStrategy.RANGE)
 
 
-def _kind(answer):
+def test_the_shared_schema_has_one_request_class_per_operation():
+    assert set(REQUEST_CLASSES) == set(PartitionOperation)
+    assert len(set(REQUEST_CLASSES.values())) == 26
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_an_implemented_operation_answers_one_of_three_kinds(dialect, operation):
+    resolution = resolve_partition_suggestion(dialect, _request(dialect, operation))
+    if not resolution.implemented:
+        return
+    answer = resolution.answer
     if answer.status is SuggestionAnswerStatus.REFUSED:
-        return "refused"
+        assert answer.state is SuggestionValueState.ABSENT
+        return
+    assert answer.status is SuggestionAnswerStatus.SATISFIED
     if answer.state is SuggestionValueState.VALUED:
-        return "native"
-    return "satisfied-no-value"
+        assert answer.operations
+    else:
+        assert answer.operations == ()
 
 
-@pytest.mark.parametrize("operation", list(PartitionOperation), ids=lambda op: op.value)
-def test_an_operation_is_one_of_the_three_kinds(dialect, operation):
-    protocol = _protocol(operation)
-    if not isinstance(dialect, protocol):
-        return
-    kind = _kind(_answer(dialect, operation))
-    assert kind in {"native", "refused", "satisfied-no-value"}
-
-
-@pytest.mark.parametrize("operation", list(PartitionOperation), ids=lambda op: op.value)
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
 def test_a_refusal_names_an_alternative_operation(dialect, operation):
-    protocol = _protocol(operation)
-    if not isinstance(dialect, protocol):
+    resolution = resolve_partition_suggestion(dialect, _request(dialect, operation))
+    if not resolution.implemented:
         return
-    answer = _answer(dialect, operation)
+    answer = resolution.answer
     if answer.status is not SuggestionAnswerStatus.REFUSED:
         return
     assert answer.alternatives
     assert all(isinstance(alt, PartitionOperation) for alt in answer.alternatives)
 
 
-@pytest.mark.parametrize("operation", list(PartitionOperation), ids=lambda op: op.value)
-def test_an_absorbed_answer_has_no_chain(dialect, operation):
-    protocol = _protocol(operation)
-    if not isinstance(dialect, protocol):
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_an_implemented_answer_is_reproducible(dialect, operation):
+    request = _request(dialect, operation)
+    first = resolve_partition_suggestion(dialect, request)
+    second = resolve_partition_suggestion(dialect, request)
+    assert first.implemented == second.implemented
+    if not first.implemented:
         return
-    answer = _answer(dialect, operation)
-    if answer.state is SuggestionValueState.ABSORBED:
-        assert answer.operations == ()
-
-
-def test_builtin_backends_implement_no_partition_protocol(dialect):
-    """SQLite and Dummy implement none of the 26 partition protocols."""
-    for operation in PartitionOperation:
-        protocol = _protocol(operation)
-        assert not isinstance(dialect, protocol), _protocol_name(operation)
+    assert first.answer.status is second.answer.status
+    assert first.answer.state is second.answer.state
+    assert first.answer.alternatives == second.answer.alternatives
+    assert first.answer.property_reports == second.answer.property_reports
