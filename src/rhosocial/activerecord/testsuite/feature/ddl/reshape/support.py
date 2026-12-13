@@ -12,16 +12,21 @@ from rhosocial.activerecord.backend.expression import (
     ColumnPrimaryKeyConstraint,
     ComparisonPredicate,
     CreateTableStatement,
+    CreateViewStatement,
     DropTableStatement,
+    DropViewStatement,
     InsertStatement,
+    NamedRelationRef,
     Parameter,
+    QueryStatement,
     ValuesSource,
 )
-from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.objects import Table, View
 from rhosocial.activerecord.backend.expression.types import IntegerType, TextType
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 from rhosocial.activerecord.backend.suggestion import (
+    DependentObject,
     ReshapeMode,
     ReshapeStrategy,
     TableReshapeRequest,
@@ -157,4 +162,42 @@ def native_request(dialect, name, backup):
         backup_names=(backup,),
         column_mappings=(MAPPING,),
         strategy=ReshapeStrategy.NATIVE,
+    )
+
+
+def create_view(backend, name, query):
+    dialect = backend.dialect
+    sql, params = CreateViewStatement(
+        dialect, view=View(dialect, name), query=query
+    ).to_sql()
+    backend.execute(sql, params, options=DDL)
+
+
+def drop_views(backend, *names):
+    dialect = backend.dialect
+    for name in names:
+        sql, params = DropViewStatement(
+            dialect, view=View(dialect, name), if_exists=True
+        ).to_sql()
+        backend.execute(sql, params, options=DDL)
+
+
+def view_query(dialect, table_name, columns):
+    return QueryStatement(
+        dialect,
+        select=[Column(dialect, column) for column in columns],
+        from_=NamedRelationRef(dialect, Table(dialect, table_name)),
+    )
+
+
+def dependents_request(dialect, name, staging, backup, view_name, query):
+    return TableReshapeRequest(
+        mode=ReshapeMode.RESHAPE,
+        sources=(Table(dialect, name),),
+        targets=(Table(dialect, name),),
+        target_declarations=(declaration(dialect, staging),),
+        staging_names=(staging,),
+        backup_names=(backup,),
+        column_mappings=(MAPPING,),
+        dependents=(DependentObject("view", view_name, query),),
     )
