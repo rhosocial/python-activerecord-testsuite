@@ -1,0 +1,2 @@
+# src/rhosocial/activerecord/testsuite/feature/rules/backend/suggestion/test_contract.py
+from rhosocial.activerecord.testsuite.feature.rules.contracts.suggestion import *  # noqa: F401,F403,E501

@@ -12,40 +12,93 @@ from datetime import datetime
 
 from pydantic import Field
 
-from rhosocial.activerecord.model import ActiveRecord
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin, OptimisticLockMixin, SoftDeleteMixin
+from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin, DefaultOptimisticLockMixin, DefaultSoftDeleteMixin, DefaultAsyncSoftDeleteMixin
 
 
-class TimestampedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class TimestampedPost(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Blog post model with timestamps"""
-    __table_name__ = "timestamped_posts"
+    @classmethod
+    def table_name(cls):
+        return "timestamped_posts"
 
     id: Optional[int] = None
     title: str
     content: str
 
 
-class VersionedProduct(IntegerPKMixin, OptimisticLockMixin, ActiveRecord):
+class VersionedProduct(IntegerPKMixin, DefaultOptimisticLockMixin, ActiveRecord):
     """Product model with optimistic locking"""
-    __table_name__ = "versioned_products"
+    @classmethod
+    def table_name(cls):
+        return "versioned_products"
 
     id: Optional[int] = None
     name: str
     price: float = Field(default=0.0)
 
 
-class Task(IntegerPKMixin, SoftDeleteMixin, ActiveRecord):
+class Task(IntegerPKMixin, DefaultSoftDeleteMixin, ActiveRecord):
     """Task model supporting soft deletion"""
-    __table_name__ = "tasks"
+    @classmethod
+    def table_name(cls):
+        return "tasks"
 
     id: Optional[int] = None
     title: str
     is_completed: bool = Field(default=False)
 
 
-class CombinedArticle(IntegerPKMixin, TimestampMixin, OptimisticLockMixin, SoftDeleteMixin, ActiveRecord):
+class CombinedArticle(IntegerPKMixin, DefaultTimestampMixin, DefaultOptimisticLockMixin, DefaultSoftDeleteMixin, ActiveRecord):
     """Article model combining all mixins"""
-    __table_name__ = "combined_articles"
+    @classmethod
+    def table_name(cls):
+        return "combined_articles"
+
+    id: Optional[int] = None
+    title: str
+    content: str
+    status: str = Field(default="draft")
+
+
+class AsyncTimestampedPost(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
+    """Blog post model with timestamps (async version)"""
+    @classmethod
+    def table_name(cls):
+        return "timestamped_posts"
+
+    id: Optional[int] = None
+    title: str
+    content: str
+
+
+class AsyncVersionedProduct(IntegerPKMixin, DefaultOptimisticLockMixin, AsyncActiveRecord):
+    """Product model with optimistic locking (async version)"""
+    @classmethod
+    def table_name(cls):
+        return "versioned_products"
+
+    id: Optional[int] = None
+    name: str
+    price: float = Field(default=0.0)
+
+
+class AsyncTask(IntegerPKMixin, DefaultAsyncSoftDeleteMixin, AsyncActiveRecord):
+    """Task model supporting soft deletion (async version)"""
+    @classmethod
+    def table_name(cls):
+        return "tasks"
+
+    id: Optional[int] = None
+    title: str
+    is_completed: bool = Field(default=False)
+
+
+class AsyncCombinedArticle(IntegerPKMixin, DefaultTimestampMixin, DefaultOptimisticLockMixin, DefaultAsyncSoftDeleteMixin, AsyncActiveRecord):
+    """Article model combining all mixins (async version)"""
+    @classmethod
+    def table_name(cls):
+        return "combined_articles"
 
     id: Optional[int] = None
     title: str

@@ -6,9 +6,13 @@ This module provides:
 1. Protocol checking decorators for marking test requirements
 2. Runtime protocol validation functions
 3. Convenience decorators for common protocol requirements
+4. Datetime comparison helpers tolerant of database-side precision truncation
 
 All tests across the entire testsuite should import protocol utilities from this module.
 """
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
 import pytest
 
 
@@ -74,7 +78,9 @@ def skip_test_if_protocol_unsupported(model_class, protocol_class, method_name=N
 
     Args:
         model_class: A provider-configured model class
-        protocol_class: The protocol class to check for (e.g., WindowFunctionSupport), or None for no specific protocol
+        protocol_class: The protocol class to check for (e.g., WindowFunctionSupport),
+            or a fully-qualified dotted string (e.g. 'rhosocial.activerecord.backend.dialect.protocols.FulltextIndexSupport'),
+            or None for no specific protocol
         method_name: Optional specific method name to check for (e.g., 'supports_window_functions')
 
     Raises:
@@ -82,10 +88,20 @@ def skip_test_if_protocol_unsupported(model_class, protocol_class, method_name=N
         ValueError: If protocol_class is not provided and not None (when no specific protocol is required)
     """
     if protocol_class is None:
-        # If no specific protocol is required, just return without skipping
         return
 
-    # Get the backend from the model
+    # Resolve string protocol_class to actual class
+    if isinstance(protocol_class, str):
+        import importlib
+        try:
+            module_path, class_name = protocol_class.rsplit('.', 1)
+            module = importlib.import_module(module_path)
+            protocol_class = getattr(module, class_name)
+        except (ImportError, AttributeError, ValueError) as e:
+            pytest.skip(
+                f"Skipping test - unable to resolve protocol class '{protocol_class}': {e}"
+            )
+
     backend = get_backend_from_model(model_class)
 
     # Check if backend implements the required protocol
@@ -105,6 +121,41 @@ def skip_test_if_protocol_unsupported(model_class, protocol_class, method_name=N
                         pytest.skip(
                             f"Skipping test - backend dialect does not support {method_name.replace('supports_', '')}"
                         )
+
+
+def skip_test_if_functions_unsupported(model_class, required_functions):
+    """
+    Skip a test if the backend dialect does not support the required functions.
+
+    This function checks the backend dialect's suggest_functions() catalogue
+    to determine if all required functions are available.
+
+    Args:
+        model_class: A provider-configured model class with backend access
+        required_functions: List of function names that must be supported
+
+    Raises:
+        pytest.skip: If any required function is not supported
+    """
+    if not required_functions:
+        return
+
+    backend = get_backend_from_model(model_class)
+    dialect = backend.dialect
+
+    if not hasattr(dialect, 'suggest_functions'):
+        pytest.skip(
+            "Skipping test - backend dialect declares no suggest_functions() catalogue"
+        )
+
+    supported_functions = dialect.suggest_functions().functions
+
+    unsupported = [fn for fn in required_functions if fn not in supported_functions]
+
+    if unsupported:
+        pytest.skip(
+            f"Skipping test - backend dialect does not support required functions: {', '.join(unsupported)}"
+        )
 
 
 # ============================================================================
@@ -140,6 +191,34 @@ def requires_protocol(protocol_class, method_name=None):
     return pytest.mark.requires_protocol((protocol_class, method_name))
 
 
+def requires_functions(*required_functions):
+    """
+    Decorator to mark a test function as requiring specific database functions.
+
+    This decorator checks whether the backend dialect's suggest_functions()
+    catalogue reports all specified function names as available. If any
+    function is not available, the test will be skipped.
+
+    Args:
+        *required_functions: Variable number of function names to check (e.g., 'json_array_insert', 'jsonb_array_insert')
+
+    Returns:
+        pytest.mark.requires_functions decorator that will be processed by conftest.py
+
+    Examples:
+        # Single function requirement
+        @requires_functions('json_array_insert')
+        def test_json_insert(fixtures):
+            pass
+
+        # Multiple function requirements
+        @requires_functions('json_array_insert', 'jsonb_array_insert')
+        def test_json_operations(fixtures):
+            pass
+    """
+    return pytest.mark.requires_functions(list(required_functions))
+
+
 # ============================================================================
 # Convenience Decorators for Common Protocols
 # ============================================================================
@@ -150,6 +229,17 @@ def requires_window_functions():
     """
     from rhosocial.activerecord.backend.dialect.protocols import WindowFunctionSupport
     return requires_protocol(WindowFunctionSupport, 'supports_window_functions')
+
+
+def requires_window_frame_clause():
+    """Decorator for tests requiring a window frame (ROWS/RANGE) clause.
+
+    A dialect may answer ``supports_window_functions`` True while refusing the
+    frame clause -- Firebird 3 is exactly that case. Gating frame tests on the
+    window-function switch alone would send SQL the server rejects.
+    """
+    from rhosocial.activerecord.backend.dialect.protocols import WindowFunctionSupport
+    return requires_protocol(WindowFunctionSupport, 'supports_window_frame_clause')
 
 def requires_advanced_grouping():
     """Decorator for tests requiring advanced grouping operations (ROLLUP, CUBE, GROUPING SETS)."""
@@ -180,6 +270,11 @@ def requires_recursive_cte():
     """Decorator for tests requiring recursive CTEs."""
     from rhosocial.activerecord.backend.dialect.protocols import CTESupport
     return requires_protocol(CTESupport, 'supports_recursive_cte')
+
+def requires_cte_order_by():
+    """Decorator for tests requiring unconditional ORDER BY inside CTE definitions."""
+    from rhosocial.activerecord.backend.dialect.protocols import CTESupport
+    return requires_protocol(CTESupport, 'supports_unconditional_cte_order_by')
 
 def requires_json_operations():
     """
@@ -258,11 +353,13 @@ __all__ = [
     'get_current_backend',
     'get_backend_from_model',
 
-    # Protocol checking
+    # Protocol and function checking
     'skip_test_if_protocol_unsupported',
+    'skip_test_if_functions_unsupported',
 
     # Decorators
     'requires_protocol',
+    'requires_functions',
 
     # Convenience decorators
     'requires_window_functions',
@@ -284,4 +381,93 @@ __all__ = [
     'requires_array_operations',
     'requires_returning_clause',
     'requires_set_operations',
+    # Datetime comparison helpers
+    'assert_datetime_equal',
+    'assert_datetime_close',
 ]
+
+
+# ============================================================================
+# Datetime comparison helpers
+# ============================================================================
+#
+# Some database backends store timestamps with less microsecond precision than
+# Python's `datetime` (which always carries 6-digit microseconds). For example
+# Firebird's `TIMESTAMP` defaults to 4-digit precision (10ths of milliseconds),
+# Oracle's `DATE` carries no fractional seconds, and SQL Server's `datetime`
+# rounds to increments of 1/300 second. This causes round-trip equality
+# checks (insert a datetime, reload it, compare) to fail on those backends.
+#
+# The helpers below treat two datetimes as "equal for testing purposes" when
+# either they match exactly OR they differ only by a small amount attributable
+# to database-side truncation/rounding. Use them in tests wherever an original
+# Python-side datetime is later compared against the same value after a
+# database round-trip.
+
+#: Default tolerance in microseconds for treating two datetimes as equal
+#: after a round-trip through a database. The chosen value (10ms = 10000us)
+#: is generous: it accommodates Firebird's 4-digit precision (~100us
+#: granularity) and SQL Server's 1/300s rounding (~3.3ms granularity), while
+#: being small enough to surface genuine off-by-large-interval bugs.
+DEFAULT_DATETIME_TOLERANCE = timedelta(microseconds=10_000)
+
+
+def _normalize_for_compare(value: datetime) -> datetime:
+    """Normalize a datetime onto the naive UTC wall clock for comparison.
+
+    Timezone-aware values are converted to UTC and then stripped of their
+    tzinfo, so two datetimes representing the *same instant* compare equal
+    regardless of the session time zone they were read back in. Naive values
+    pass through unchanged (compared as wall-clock values).
+    """
+    if value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
+def assert_datetime_equal(
+    actual: Optional[datetime],
+    expected: Optional[datetime],
+    *,
+    tolerance: timedelta = DEFAULT_DATETIME_TOLERANCE,
+) -> None:
+    """Assert two datetimes are equal within a tolerance.
+
+    This is the timezone- and precision-tolerant replacement for
+    ``assert actual == expected`` when comparing datetimes that have passed
+    through a database (which may truncate fractional seconds).
+
+    Args:
+        actual: The datetime read back from the database (or reloaded model).
+        expected: The original Python-side datetime to compare against.
+        tolerance: Maximum acceptable absolute difference. Defaults to
+            ``DEFAULT_DATETIME_TOLERANCE`` (10 ms). Use ``timedelta(0)``
+            for strict equality when precision must match exactly.
+
+    Raises:
+        AssertionError: If either value is None, or if the absolute
+            difference exceeds ``tolerance``.
+    """
+    assert actual is not None, "actual datetime is None"
+    assert expected is not None, "expected datetime is None"
+
+    a = _normalize_for_compare(actual)
+    e = _normalize_for_compare(expected)
+    diff = a - e
+    if diff < timedelta(0):
+        diff = -diff
+    assert diff <= tolerance, (
+        f"datetimes differ by {diff.total_seconds() * 1000:.3f} ms "
+        f"(tolerance {tolerance.total_seconds() * 1000:.3f} ms): "
+        f"actual={actual!r}, expected={expected!r}"
+    )
+
+
+def assert_datetime_close(
+    actual: Optional[datetime],
+    reference: Optional[datetime],
+    *,
+    tolerance: timedelta = DEFAULT_DATETIME_TOLERANCE,
+) -> None:
+    """Alias for :func:`assert_datetime_equal`."""
+    assert_datetime_equal(actual, reference, tolerance=tolerance)

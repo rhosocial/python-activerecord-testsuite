@@ -18,8 +18,8 @@ from pydantic import Field, EmailStr
 
 from rhosocial.activerecord.model import ActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin
-from rhosocial.activerecord.relation import HasMany, BelongsTo, CacheConfig
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin
+from rhosocial.activerecord.relation import HasMany, BelongsTo, HasOne, CacheConfig
 from rhosocial.activerecord.base.fields import UseColumn
 from typing import Annotated
 
@@ -28,13 +28,15 @@ from typing import Annotated
 __requires_python__ = (3, 11)
 
 
-class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class User(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model with basic relations.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: int | None = None  # Primary key, null for new records
     username: str  # Required field
@@ -49,6 +51,11 @@ class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
         inverse_of='user'
     )
     comments: ClassVar[HasMany['Comment']] = HasMany(
+        foreign_key='user_id',
+        inverse_of='user'
+    )
+
+    profile: ClassVar[HasOne['Profile']] = HasOne(
         foreign_key='user_id',
         inverse_of='user'
     )
@@ -70,13 +77,36 @@ class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
         return new_user
 
 
-class JsonUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Profile(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
+    """Profile model with HasOne relation to User.
+
+    Python 3.11+ version using | syntax and Self type.
+    """
+    c: ClassVar[FieldProxy] = FieldProxy()
+    @classmethod
+    def table_name(cls):
+        return "profiles"
+
+    id: int | None = None
+    user_id: int
+    bio: str | None = None
+    avatar_url: str | None = None
+
+    user: ClassVar[BelongsTo['User']] = BelongsTo(
+        foreign_key='user_id',
+        inverse_of='profile'
+    )
+
+
+class JsonUser(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model specialized for JSON testing.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "json_users"
+    @classmethod
+    def table_name(cls):
+        return "json_users"
 
     id: int | None = None
     username: str
@@ -93,13 +123,15 @@ class JsonUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
     preferences: str | None = None
 
 
-class Order(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Order(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Order model with basic relations.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     id: int | None = None
     user_id: int
@@ -116,13 +148,15 @@ class Order(IntegerPKMixin, TimestampMixin, ActiveRecord):
         return self
 
 
-class OrderItem(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class OrderItem(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Order item model with basic relations.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "order_items"
+    @classmethod
+    def table_name(cls):
+        return "order_items"
 
     id: int | None = None
     order_id: int
@@ -136,7 +170,9 @@ class OrderItem(IntegerPKMixin, TimestampMixin, ActiveRecord):
 
 class OrderWithCustomCache(Order):
     """Order model with custom TTL cache configuration."""
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     user: ClassVar[BelongsTo['User']] = BelongsTo(
         foreign_key='user_id',
@@ -146,7 +182,9 @@ class OrderWithCustomCache(Order):
 
 class OrderWithLimitedCache(Order):
     """Order model with limited cache size configuration."""
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     user: ClassVar[BelongsTo['User']] = BelongsTo(
         foreign_key='user_id',
@@ -156,7 +194,9 @@ class OrderWithLimitedCache(Order):
 
 class OrderWithComplexCache(Order):
     """Order model with complex cache configuration."""
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     user: ClassVar[BelongsTo['User']] = BelongsTo(
         foreign_key='user_id',
@@ -169,13 +209,15 @@ class OrderWithComplexCache(Order):
     )
 
 
-class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Post(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Post model with user and comments relations.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "posts"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     id: int | None = None
     user_id: int
@@ -198,13 +240,15 @@ class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
         return self
 
 
-class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Comment(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Comment model with user and post relations.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "comments"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     id: int | None = None
     user_id: int
@@ -234,15 +278,16 @@ class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
 
 # --- Mapped Models ---
 
-class MappedUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class MappedUser(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model with custom column name mappings for testing in query feature.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    __table_name__ = "users"
-    __primary_key__ = "id"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     user_id: Annotated[int | None, UseColumn("id")] = None
     user_name: Annotated[str, UseColumn("username")]
@@ -259,15 +304,16 @@ class MappedUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
     )
 
 
-class MappedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class MappedPost(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Post model with custom column name mappings for testing in query feature.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    __table_name__ = "posts"
-    __primary_key__ = "id"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     post_id: Annotated[int | None, UseColumn("id")] = None
     author_id: Annotated[int, UseColumn("author")]
@@ -286,15 +332,16 @@ class MappedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
     )
 
 
-class MappedComment(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class MappedComment(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Comment model with custom column name mappings for testing in query feature.
 
     Python 3.11+ version using | syntax and Self type.
     """
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    __table_name__ = "comments"
-    __primary_key__ = "id"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     comment_id: Annotated[int | None, UseColumn("id")] = None
     post_id: Annotated[int, UseColumn("post_ref")]

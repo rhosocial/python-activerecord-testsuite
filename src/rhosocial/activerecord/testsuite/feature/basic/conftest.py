@@ -1,313 +1,284 @@
 # src/rhosocial/activerecord/testsuite/feature/basic/conftest.py
-"""
-This file defines the pytest fixtures for the "basic" feature test group.
+"""Fixtures shared by the basic topic.
 
-Fixtures are a core concept in pytest. They are functions that provide a fixed
-baseline state or data for tests. In this case, they provide fully configured
-ActiveRecord model classes that are ready to be used in tests.
-
-The key mechanism here is `pytest.fixture` parameterization. The fixtures are
-parameterized by the list of "scenarios" provided by the backend's provider.
-This causes pytest to run each test that uses one of these fixtures multiple times,
-once for each database configuration (scenario) the backend supports.
+Each fixture names its model directly; the testsuite environment configures it
+against the directory's database.  Which versioned model file supplies the
+class is decided here, so tests only see fixture names.
 """
+
 import pytest
-from rhosocial.activerecord.testsuite.core.registry import get_provider_registry
 
-# The correct key for the provider is its short name string.
-PROVIDER_KEY = "feature.basic.IBasicProvider"
+from .fixtures import resolve
 
-def get_scenarios():
-    """
-    A helper function that runs during pytest's collection phase to discover
-    all available test scenarios from the backend's registered provider.
-    """
-    # Dynamically get the registry and the provider for this test group.
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    if not provider_class:
-        return []
-    # Instantiate the provider and get the list of scenario names.
-    return provider_class().get_test_scenarios()
+User = resolve("User")
+AsyncUser = resolve("AsyncUser")
+ValidatedUser = resolve("ValidatedFieldUser")
+AsyncValidatedUser = resolve("AsyncValidatedFieldUser")
+ValidatedProfile = resolve("ValidatedUser")
+AsyncValidatedProfile = resolve("AsyncValidatedUser")
+PydanticValidatedModel = resolve("PydanticValidatedModel")
+AsyncPydanticValidatedModel = resolve("AsyncPydanticValidatedModel")
+TypeAdapterTest = resolve("TypeAdapterTest")
+AsyncTypeAdapterTest = resolve("AsyncTypeAdapterTest")
+MappedUser = resolve("MappedUser")
+AsyncMappedUser = resolve("AsyncMappedUser")
+MappedPost = resolve("MappedPost")
+AsyncMappedPost = resolve("AsyncMappedPost")
+MappedComment = resolve("MappedComment")
+AsyncMappedComment = resolve("AsyncMappedComment")
+ColumnMappingModel = resolve("ColumnMappingModel")
+AsyncColumnMappingModel = resolve("AsyncColumnMappingModel")
+MixedAnnotationModel = resolve("MixedAnnotationModel")
+AsyncMixedAnnotationModel = resolve("AsyncMixedAnnotationModel")
+BulkUser = resolve("BulkUser")
+AsyncBulkUser = resolve("AsyncBulkUser")
+Product = resolve("Product")
+AsyncProduct = resolve("AsyncProduct")
+ProductFormA = resolve("ProductFormA")
+AsyncProductFormA = resolve("AsyncProductFormA")
+ProductWithProxy = resolve("ProductWithProxy")
+AsyncProductWithProxy = resolve("AsyncProductWithProxy")
+ProductWithColumnAndAdapter = resolve("ProductWithColumnAndAdapter")
+AsyncProductWithColumnAndAdapter = resolve("AsyncProductWithColumnAndAdapter")
 
-# Discover the scenarios at module import time.
-scenarios = get_scenarios()
 
-# If no scenarios are found, create a single dummy parameter that will cause
-# the tests to be skipped with a helpful message.
-SCENARIO_PARAMS = scenarios if scenarios else [pytest.param("default", marks=pytest.mark.skip(reason="No testsuite scenarios found"))]
+def _disconnect(model) -> None:
+    backend = getattr(model, "__backend__", None)
+    if backend is not None:
+        backend.disconnect()
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def user_class(request):
-    """
-    A pytest fixture that provides a configured `User` model class for testing.
-    It is parameterized to run for each available scenario.
-    It also handles the setup and teardown for each test.
-    """
-    # `request.param` holds the current scenario name (e.g., "memory", "file").
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
 
-    # Ask the provider to set up the database and configure the User model for this scenario.
-    model = provider.setup_user_model(scenario)
+async def _disconnect_async(model) -> None:
+    backend = getattr(model, "__backend__", None)
+    if backend is not None:
+        await backend.disconnect()
 
-    # `yield` passes the configured model class to the test function.
+
+def _disconnect_models(models) -> None:
+    for model in models:
+        _disconnect(model)
+
+
+async def _disconnect_models_async(models) -> None:
+    for model in models:
+        await _disconnect_async(model)
+
+
+@pytest.fixture(name="user_class")
+def user_class(database_config):
+    scenario, config, _name = database_config
+    User.configure(config, scenario.backend_class)
+    model = User
     yield model
+    _disconnect(model)
 
-    # After the test function finishes, the code below this line runs as a teardown.
-    provider.cleanup_after_test(scenario)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_user_class(request):
-    """
-    A pytest fixture that provides an async-configured `AsyncUser` model class for testing.
-    It is parameterized to run for each available scenario.
-    It also handles the async setup and teardown for each test.
-    """
-    # `request.param` holds the current scenario name (e.g., "memory", "file").
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # Ask the provider to set up the database and configure the AsyncUser model for this scenario.
-    model = await provider.setup_async_user_model(scenario)
-
-    # `yield` passes the configured model class to the test function.
+@pytest.fixture(name="async_user_class")
+async def async_user_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncUser.configure(config, scenario.async_backend_class)
+    model = AsyncUser
     yield model
+    await _disconnect_async(model)
 
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def type_case_class(request):
-    """
-    Provides a configured `TypeCase` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    model = provider.setup_type_case_model(scenario)
+@pytest.fixture(name="validated_user_class")
+def validated_user_class(database_config):
+    scenario, config, _name = database_config
+    ValidatedUser.configure(config, scenario.backend_class)
+    model = ValidatedUser
     yield model
-    provider.cleanup_after_test(scenario)
+    _disconnect(model)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_type_case_class(request):
-    """
-    Provides an async-configured `AsyncTypeCase` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
 
-    model = await provider.setup_async_type_case_model(scenario)
+@pytest.fixture(name="async_validated_user_class")
+async def async_validated_user_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncValidatedUser.configure(config, scenario.async_backend_class)
+    model = AsyncValidatedUser
     yield model
+    await _disconnect_async(model)
 
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def type_test_model(request):
-    """
-    Provides a configured `TypeTestModel` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    model = provider.setup_type_test_model(scenario)
+@pytest.fixture(name="validated_user")
+def validated_user(database_config):
+    scenario, config, _name = database_config
+    ValidatedProfile.configure(config, scenario.backend_class)
+    model = ValidatedProfile
     yield model
-    provider.cleanup_after_test(scenario)
+    _disconnect(model)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_type_test_model(request):
-    """
-    Provides an async-configured `AsyncTypeTestModel` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
 
-    model = await provider.setup_async_type_test_model(scenario)
+@pytest.fixture(name="async_validated_user")
+async def async_validated_user(database_config):
+    scenario, config, _name = database_config
+    await AsyncValidatedProfile.configure(config, scenario.async_backend_class)
+    model = AsyncValidatedProfile
     yield model
+    await _disconnect_async(model)
 
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def validated_user_class(request):
-    """
-    Provides a configured `ValidatedFieldUser` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    model = provider.setup_validated_field_user_model(scenario)
+@pytest.fixture(name="pydantic_validated_model")
+def pydantic_validated_model(database_config):
+    scenario, config, _name = database_config
+    PydanticValidatedModel.configure(config, scenario.backend_class)
+    model = PydanticValidatedModel
     yield model
-    provider.cleanup_after_test(scenario)
+    _disconnect(model)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_validated_user_class(request):
-    """
-    Provides an async-configured `AsyncValidatedFieldUser` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
 
-    model = await provider.setup_async_validated_field_user_model(scenario)
+@pytest.fixture(name="async_pydantic_validated_model")
+async def async_pydantic_validated_model(database_config):
+    scenario, config, _name = database_config
+    await AsyncPydanticValidatedModel.configure(config, scenario.async_backend_class)
+    model = AsyncPydanticValidatedModel
     yield model
+    await _disconnect_async(model)
 
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def validated_user(request):
-    """
-    Provides a configured `ValidatedUser` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    model = provider.setup_validated_user_model(scenario)
+@pytest.fixture(name="type_adapter_fixtures")
+def type_adapter_fixtures(database_config):
+    scenario, config, _name = database_config
+    TypeAdapterTest.configure(config, scenario.backend_class)
+    model = TypeAdapterTest
     yield model
-    provider.cleanup_after_test(scenario)
+    _disconnect(model)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_validated_user(request):
-    """
-    Provides an async-configured `AsyncValidatedUser` model class for each scenario."""
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
 
-    model = await provider.setup_async_validated_user_model(scenario)
+@pytest.fixture(name="async_type_adapter_fixtures")
+async def async_type_adapter_fixtures(database_config):
+    scenario, config, _name = database_config
+    await AsyncTypeAdapterTest.configure(config, scenario.async_backend_class)
+    model = AsyncTypeAdapterTest
     yield model
-
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
-
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def type_adapter_fixtures(request):
-    """
-    Provides fixtures for type adapter tests, including the model, backend,
-    and a custom 'yes/no' adapter.
-    """
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # The setup method returns a tuple: (Model, backend_instance)
-    model = provider.setup_type_adapter_model_and_schema(scenario)
-    yes_no_adapter = provider.get_yes_no_adapter()
-
-    # Yield all resources needed by the tests
-    yield model
-
-    provider.cleanup_after_test(scenario)
-
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_type_adapter_fixtures(request):
-    """
-    Provides async fixtures for type adapter tests, including the async model, backend,
-    and a custom "yes/no" adapter.
-    """
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # The setup method returns an async model
-    model = await provider.setup_async_type_adapter_model_and_schema(scenario)
-
-    # Yield all resources needed by the tests
-    yield model
-
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
+    await _disconnect_async(model)
 
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def mapped_models_fixtures(request):
-    """
-    A pytest fixture that provides configured `MappedUser`, `MappedPost`,
-    and `MappedComment` model classes for testing, parameterized by scenario.
-    """
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # Ask the provider to set up the database and configure the Mapped models for this scenario.
-    user_model, post_model, comment_model = provider.setup_mapped_models(scenario)
-
-    # Yield the configured model classes as a tuple.
-    yield user_model, post_model, comment_model
-
-    # After the test function finishes, perform cleanup.
-    provider.cleanup_after_test(scenario)
-
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_mapped_models_fixtures(request):
-    """
-    A pytest fixture that provides async-configured `AsyncMappedUser`, `AsyncMappedPost`,
-    and `AsyncMappedComment` model classes for testing, parameterized by scenario.
-    """
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # Ask the provider to set up the database and configure the AsyncMapped models for this scenario.
-    user_model, post_model, comment_model = await provider.setup_async_mapped_models(scenario)
-
-    # Yield the configured model classes as a tuple.
-    yield user_model, post_model, comment_model
-
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
-
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-def mixed_models_fixtures(request):
-    """
-    A pytest fixture that provides configured models with mixed annotations
-    (`ColumnMappingModel`, `MixedAnnotationModel`) for testing.
-    """
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # The provider's setup method returns a tuple of configured models
-    models = provider.setup_mixed_models(scenario)
-
+@pytest.fixture(name="mapped_models_fixtures")
+def mapped_models_fixtures(database_config):
+    scenario, config, _name = database_config
+    models = (MappedUser, MappedPost, MappedComment)
+    for model in models:
+        model.configure(config, scenario.backend_class)
     yield models
+    _disconnect_models(models)
 
-    # After the test function finishes, perform cleanup.
-    provider.cleanup_after_test(scenario)
 
-@pytest.fixture(scope="function", params=SCENARIO_PARAMS)
-async def async_mixed_models_fixtures(request):
-    """
-    Provides async-configured models with mixed annotations
-    (`AsyncColumnMappingModel`, `AsyncMixedAnnotationModel`) for testing.
-    """
-    scenario = request.param
-    provider_registry = get_provider_registry()
-    provider_class = provider_registry.get_provider(PROVIDER_KEY)
-    provider = provider_class()
-
-    # The provider's setup method returns a tuple of configured models
-    models = await provider.setup_async_mixed_models(scenario)
-
+@pytest.fixture(name="async_mapped_models_fixtures")
+async def async_mapped_models_fixtures(database_config):
+    scenario, config, _name = database_config
+    models = (AsyncMappedUser, AsyncMappedPost, AsyncMappedComment)
+    for model in models:
+        await model.configure(config, scenario.async_backend_class)
     yield models
+    await _disconnect_models_async(models)
 
-    # Cleanup: let provider handle both dropping tables AND disconnecting.
-    await provider.cleanup_after_test_async(scenario)
+
+@pytest.fixture(name="mixed_models_fixtures")
+def mixed_models_fixtures(database_config):
+    scenario, config, _name = database_config
+    models = (ColumnMappingModel, MixedAnnotationModel)
+    for model in models:
+        model.configure(config, scenario.backend_class)
+    yield models
+    _disconnect_models(models)
+
+
+@pytest.fixture(name="async_mixed_models_fixtures")
+async def async_mixed_models_fixtures(database_config):
+    scenario, config, _name = database_config
+    models = (AsyncColumnMappingModel, AsyncMixedAnnotationModel)
+    for model in models:
+        await model.configure(config, scenario.async_backend_class)
+    yield models
+    await _disconnect_models_async(models)
+
+
+@pytest.fixture(name="bulk_user_class")
+def bulk_user_class(database_config):
+    scenario, config, _name = database_config
+    BulkUser.configure(config, scenario.backend_class)
+    model = BulkUser
+    yield model
+    _disconnect(model)
+
+
+@pytest.fixture(name="async_bulk_user_class")
+async def async_bulk_user_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncBulkUser.configure(config, scenario.async_backend_class)
+    model = AsyncBulkUser
+    yield model
+    await _disconnect_async(model)
+
+
+@pytest.fixture(name="product_class")
+def product_class(database_config):
+    scenario, config, _name = database_config
+    Product.configure(config, scenario.backend_class)
+    model = Product
+    yield model
+    _disconnect(model)
+
+
+@pytest.fixture(name="async_product_class")
+async def async_product_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncProduct.configure(config, scenario.async_backend_class)
+    model = AsyncProduct
+    yield model
+    await _disconnect_async(model)
+
+
+@pytest.fixture(name="product_form_a_class")
+def product_form_a_class(database_config):
+    scenario, config, _name = database_config
+    ProductFormA.configure(config, scenario.backend_class)
+    model = ProductFormA
+    yield model
+    _disconnect(model)
+
+
+@pytest.fixture(name="async_product_form_a_class")
+async def async_product_form_a_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncProductFormA.configure(config, scenario.async_backend_class)
+    model = AsyncProductFormA
+    yield model
+    await _disconnect_async(model)
+
+
+@pytest.fixture(name="product_with_proxy_class")
+def product_with_proxy_class(database_config):
+    scenario, config, _name = database_config
+    ProductWithProxy.configure(config, scenario.backend_class)
+    model = ProductWithProxy
+    yield model
+    _disconnect(model)
+
+
+@pytest.fixture(name="async_product_with_proxy_class")
+async def async_product_with_proxy_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncProductWithProxy.configure(config, scenario.async_backend_class)
+    model = AsyncProductWithProxy
+    yield model
+    await _disconnect_async(model)
+
+
+@pytest.fixture(name="product_with_column_and_adapter_class")
+def product_with_column_and_adapter_class(database_config):
+    scenario, config, _name = database_config
+    ProductWithColumnAndAdapter.configure(config, scenario.backend_class)
+    model = ProductWithColumnAndAdapter
+    yield model
+    _disconnect(model)
+
+
+@pytest.fixture(name="async_product_with_column_and_adapter_class")
+async def async_product_with_column_and_adapter_class(database_config):
+    scenario, config, _name = database_config
+    await AsyncProductWithColumnAndAdapter.configure(config, scenario.async_backend_class)
+    model = AsyncProductWithColumnAndAdapter
+    yield model
+    await _disconnect_async(model)

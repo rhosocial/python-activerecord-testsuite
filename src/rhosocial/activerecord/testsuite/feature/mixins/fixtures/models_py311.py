@@ -16,19 +16,21 @@ from typing import Self
 from pydantic import Field
 
 from rhosocial.activerecord.model import ActiveRecord
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin, OptimisticLockMixin, SoftDeleteMixin
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin, DefaultOptimisticLockMixin, DefaultSoftDeleteMixin
 
 
 # Declare that this module requires Python 3.11+
 __requires_python__ = (3, 11)
 
 
-class TimestampedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class TimestampedPost(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Blog post model with timestamps.
 
     Python 3.11+ version using | syntax and Self type.
     """
-    __table_name__ = "timestamped_posts"
+    @classmethod
+    def table_name(cls):
+        return "timestamped_posts"
 
     id: int | None = None
     title: str
@@ -40,12 +42,14 @@ class TimestampedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
         return self
 
 
-class VersionedProduct(IntegerPKMixin, OptimisticLockMixin, ActiveRecord):
+class VersionedProduct(IntegerPKMixin, DefaultOptimisticLockMixin, ActiveRecord):
     """Product model with optimistic locking.
 
     Python 3.11+ version using | syntax and Self type.
     """
-    __table_name__ = "versioned_products"
+    @classmethod
+    def table_name(cls):
+        return "versioned_products"
 
     id: int | None = None
     name: str
@@ -57,12 +61,14 @@ class VersionedProduct(IntegerPKMixin, OptimisticLockMixin, ActiveRecord):
         return self
 
 
-class Task(IntegerPKMixin, SoftDeleteMixin, ActiveRecord):
+class Task(IntegerPKMixin, DefaultSoftDeleteMixin, ActiveRecord):
     """Task model supporting soft deletion.
 
     Python 3.11+ version using | syntax and Self type.
     """
-    __table_name__ = "tasks"
+    @classmethod
+    def table_name(cls):
+        return "tasks"
 
     id: int | None = None
     title: str
@@ -79,12 +85,14 @@ class Task(IntegerPKMixin, SoftDeleteMixin, ActiveRecord):
         return self
 
 
-class CombinedArticle(IntegerPKMixin, TimestampMixin, OptimisticLockMixin, SoftDeleteMixin, ActiveRecord):
+class CombinedArticle(IntegerPKMixin, DefaultTimestampMixin, DefaultOptimisticLockMixin, DefaultSoftDeleteMixin, ActiveRecord):
     """Article model combining all mixins.
 
     Python 3.11+ version using | syntax and Self type.
     """
-    __table_name__ = "combined_articles"
+    @classmethod
+    def table_name(cls):
+        return "combined_articles"
 
     id: int | None = None
     title: str

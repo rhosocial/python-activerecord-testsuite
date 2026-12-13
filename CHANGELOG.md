@@ -1,3 +1,45 @@
+## [v1.0.0.dev16] - 2026-08-14
+
+### Internal
+
+- Release `v1.0.0.dev16` ([#19](https://github.com/rhosocial/python-activerecord-testsuite/pull/19)): completed 92-topic sync/async test parity, added composite-PK and transaction (savepoint, pool dispatch) contracts, added capability-aware `--scenarios` option and precision-tolerant assertions, reorganized `composite_pk`/`derived_field` features into `basic`/`query`, fixed collection issues (duplicate basenames, undefined fixtures) and concurrent transaction updates without `FOR UPDATE`, and removed `GEMINI.md`. ([#19](https://github.com/rhosocial/python-activerecord-testsuite/issues/19))
+
+
+## [v1.0.0.dev15] - 2026-06-15
+
+
+### Internal
+
+- Derived field test contracts, fixtures, and async coverage
+  Bulk operations test contracts and benchmark comparisons
+  Eager loading test coverage expansion with nested and async parity
+  Profile model fixtures for sync/async parity testing
+  Synchronous/Asynchronous descriptor mixing prohibition
+  Dialect mixins refactored into directory-based modules
+  Update pytest dependency constraints for broader compatibility ([#18](https://github.com/rhosocial/python-activerecord-testsuite/issues/18))
+
+
+## [v1.0.0.dev14] - 2026-05-29
+
+
+### Added
+
+- Added FastAPI concurrent benchmark suite with multi-strategy connection pool testing, configurable rounds, and pool warmup exclusion; expanded Pydantic validation contracts and SQL injection immunity tests. ([#17](https://github.com/rhosocial/python-activerecord-testsuite/issues/17))
+
+
+## [v1.0.0.dev13] - 2026-05-15
+
+### Removed
+
+- Removed deprecated `requires_capability` marker and `pytest_activerecord_capabilities` plugin. Use `requires_protocol` and `requires_functions` markers instead, which check dialect protocol support via `isinstance` and `supports_functions()` dictionary. ([#16](https://github.com/rhosocial/python-activerecord-testsuite/pull/16)) ([#16](https://github.com/rhosocial/python-activerecord-testsuite/issues/16))
+
+
+
+### Changed
+
+- Migrated capability-based test selection to dialect protocol system. Added `requires_functions` decorator for function-level capability checking and `skip_test_if_functions_unsupported()` runtime checker. Removed `test_capability_integration.py` (moved to core library). ([#16](https://github.com/rhosocial/python-activerecord-testsuite/pull/16)) ([#16](https://github.com/rhosocial/python-activerecord-testsuite/issues/16))
+
+
 ## [v1.0.0.dev12] - 2026-05-01
 
 

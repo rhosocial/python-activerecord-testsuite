@@ -2,7 +2,58 @@
 
 ## Overview
 
-This directory contains the feature testing framework for the python-activerecord library. The framework uses a capability-based approach to coordinate feature support between tests and database backends.
+This directory contains the feature testing framework for the python-activerecord library. The
+framework uses a capability-based approach to coordinate feature support between tests and database
+backends.
+
+## Feature Categories
+
+Tests are organized into two-level categories for discoverability and maintainability:
+
+| Category | Description |
+|----------|-------------|
+| `basic/` | Core CRUD, field types, type adapters, validation, column mapping, connection/worker lifecycle, **composite PK CRUD**, **derived field** — [details](basic/README.md) |
+| `query/` | ActiveQuery — building, execution, aggregation, joins, CTEs, window functions, eager loading, cross-database, **composite PK queries/CTE/set operations** — [details](query/README.md) |
+| `relation/` | Relationship descriptors (`BelongsTo`/`HasOne`/`HasMany`), caching, eager loading, validation, modifiers, derived fields, edge cases — [details](relation/README.md) |
+| `events/` | Lifecycle hooks and event handler registration — [details](events/README.md) |
+| `mixins/` | Built-in mixins — timestamps, soft delete, optimistic locking — [details](mixins/README.md) |
+| `interface/` | Core interface utilities — `ThreadSafeDict` — [details](interface/README.md) |
+| `examples/` | Documentation examples for the capability-based framework — [details](examples/README.md) |
+| `backend/` | Backend feature declaration utilities (not tests) — [details](backend/README.md) |
+| `suggestions/` | Cross-group backend-suggestion scenarios: the type triad, generated keys, functions — [details](suggestions/README.md) |
+
+### Two-Level Classification (执行分级)
+
+Feature categories are further grouped into two execution levels (**一级 / 二级**).
+A backend integration is expected to run level-1 suites first and in order
+(`basic` → `relation` → `query`), and only proceed to level-2 suites once
+level-1 suites pass (failures limited to correctly capability-gated skips).
+
+| Level | Categories | Rationale |
+|-------|------------|-----------|
+| **一级 (Level 1)** | `basic/`, `relation/`, `query/`, `suggestions/` | Core ActiveRecord contract: models, CRUD, fields/types, relationships, ActiveQuery, and the cross-group suggestion scenarios. A backend that cannot pass level-1 is not considered usable. |
+| **二级 (Level 2)** | `events/`, `mixins/`, `interface/`, `examples/` | Extended behaviors built on top of level-1 primitives (lifecycle hooks, timestamp/soft-delete/optimistic-locking mixins, interface utilities). |
+
+Notes:
+- `backend/` is a utility directory (backend feature declaration helpers), not a
+  test suite, and does not belong to either level.
+- `composite_pk/` and `derived_field/` no longer exist as top-level suites;
+  their tests are merged into level-1 (`basic/` and `query/`), so they count as
+  level-1 content.
+- Within each level, run categories one at a time; long-running suites should
+  not be mixed into a single pytest invocation when validating a backend
+  integration.
+- Level assignments are about **execution ordering and acceptance gates**, not
+  capability gating: individual tests may still be skipped via the capability
+  system (`@requires_protocol`, provider registration, etc.) regardless of
+  their level.
+
+
+> **Note:** `composite_pk/` and `derived_field/` have been merged into `basic/` and `query/`.
+> Their `interfaces.py`, `conftest.py`, and `fixtures/` remain as shared providers.
+
+Each subdirectory under a category represents a focused topic area. Tests within a subdirectory
+are paired as sync/async variants following the testsuite's parity conventions.
 
 ## Capability-Based Approach
 

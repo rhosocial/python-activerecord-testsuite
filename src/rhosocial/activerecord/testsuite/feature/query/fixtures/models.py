@@ -14,17 +14,19 @@ except ImportError:
 
 from pydantic import Field, EmailStr
 
-from rhosocial.activerecord.model import ActiveRecord
+from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin
-from rhosocial.activerecord.relation import HasMany, BelongsTo, CacheConfig
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin
+from rhosocial.activerecord.relation import HasMany, BelongsTo, HasOne, CacheConfig, AsyncHasMany, AsyncBelongsTo
 from rhosocial.activerecord.base.fields import UseColumn
 
 
-class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class User(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: Optional[int] = None  # Primary key, null for new records
     username: str  # Required field
@@ -43,11 +45,18 @@ class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
         inverse_of='user'
     )
 
+    profile: ClassVar[HasOne['Profile']] = HasOne(
+        foreign_key='user_id',
+        inverse_of='user'
+    )
 
-class JsonUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
+
+class JsonUser(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model specialized for JSON testing."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "json_users"
+    @classmethod
+    def table_name(cls):
+        return "json_users"
 
     id: Optional[int] = None
     username: str
@@ -64,10 +73,12 @@ class JsonUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
     preferences: Optional[str] = None
 
 
-class Order(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Order(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Order model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     id: Optional[int] = None
     user_id: int
@@ -79,10 +90,12 @@ class Order(IntegerPKMixin, TimestampMixin, ActiveRecord):
     user: ClassVar[BelongsTo['User']] = BelongsTo(foreign_key='user_id', inverse_of='orders')
 
 
-class OrderItem(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class OrderItem(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Order item model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "order_items"
+    @classmethod
+    def table_name(cls):
+        return "order_items"
 
     id: Optional[int] = None
     order_id: int
@@ -96,7 +109,9 @@ class OrderItem(IntegerPKMixin, TimestampMixin, ActiveRecord):
 
 class OrderWithCustomCache(Order):
     """Order model with custom TTL cache configuration."""
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     user: ClassVar[BelongsTo['User']] = BelongsTo(
         foreign_key='user_id',
@@ -106,7 +121,9 @@ class OrderWithCustomCache(Order):
 
 class OrderWithLimitedCache(Order):
     """Order model with limited cache size configuration."""
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     user: ClassVar[BelongsTo['User']] = BelongsTo(
         foreign_key='user_id',
@@ -116,7 +133,9 @@ class OrderWithLimitedCache(Order):
 
 class OrderWithComplexCache(Order):
     """Order model with complex cache configuration."""
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     user: ClassVar[BelongsTo['User']] = BelongsTo(
         foreign_key='user_id',
@@ -129,10 +148,12 @@ class OrderWithComplexCache(Order):
     )
 
 
-class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Post(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Post model with user and comments relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "posts"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     id: Optional[int] = None
     user_id: int
@@ -150,10 +171,12 @@ class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
     )
 
 
-class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class Comment(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Comment model with user and post relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "comments"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     id: Optional[int] = None
     user_id: int
@@ -170,14 +193,37 @@ class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
         inverse_of='comments'
     )
 
+
+class Profile(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
+    """Profile model with HasOne relation to User.
+
+    Used for testing HasOne batch loading via with_().
+    """
+    c: ClassVar[FieldProxy] = FieldProxy()
+    @classmethod
+    def table_name(cls):
+        return "profiles"
+
+    id: Optional[int] = None
+    user_id: int
+    bio: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+    user: ClassVar[BelongsTo['User']] = BelongsTo(
+        foreign_key='user_id',
+        inverse_of='profile'
+    )
+
+
 # --- Mapped Models (Added from new version) ---
 
-class MappedUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class MappedUser(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model with custom column name mappings for testing in query feature."""
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    __table_name__ = "users"
-    __primary_key__ = "id"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     user_id: Annotated[Optional[int], UseColumn("id")] = None
     user_name: Annotated[str, UseColumn("username")]
@@ -194,12 +240,13 @@ class MappedUser(IntegerPKMixin, TimestampMixin, ActiveRecord):
     )
 
 
-class MappedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class MappedPost(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Post model with custom column name mappings for testing in query feature."""
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    __table_name__ = "posts"
-    __primary_key__ = "id"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     post_id: Annotated[Optional[int], UseColumn("id")] = None
     author_id: Annotated[int, UseColumn("author")]
@@ -218,12 +265,13 @@ class MappedPost(IntegerPKMixin, TimestampMixin, ActiveRecord):
     )
 
 
-class MappedComment(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class MappedComment(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Comment model with custom column name mappings for testing in query feature."""
     c: ClassVar[FieldProxy] = FieldProxy()
 
-    __table_name__ = "comments"
-    __primary_key__ = "id"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     comment_id: Annotated[Optional[int], UseColumn("id")] = None
     post_id: Annotated[int, UseColumn("post_ref")]
@@ -237,6 +285,83 @@ class MappedComment(IntegerPKMixin, TimestampMixin, ActiveRecord):
         inverse_of="comments"
     )
     author: ClassVar[BelongsTo["MappedUser"]] = BelongsTo(
+        foreign_key="author",
+        inverse_of="comments"
+    )
+
+
+class AsyncMappedUser(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
+    """Async User model with custom column name mappings for testing in query feature.
+
+    Mirrors :class:`MappedUser` using rhosocial ``UseColumn`` annotations (no
+    SQLAlchemy dependency), keeping sync/async on equal footing.
+    """
+    c: ClassVar[FieldProxy] = FieldProxy()
+
+    @classmethod
+    def table_name(cls):
+        return "users"
+
+    user_id: Annotated[Optional[int], UseColumn("id")] = None
+    user_name: Annotated[str, UseColumn("username")]
+    email_address: Annotated[str, UseColumn("email")]
+    created_at: Annotated[Optional[str], UseColumn("created_time")] = None
+
+    posts: ClassVar[AsyncHasMany["AsyncMappedPost"]] = AsyncHasMany(
+        foreign_key="author",
+        inverse_of="author"
+    )
+    comments: ClassVar[AsyncHasMany["AsyncMappedComment"]] = AsyncHasMany(
+        foreign_key="author",
+        inverse_of="author"
+    )
+
+
+class AsyncMappedPost(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
+    """Async Post model with custom column name mappings for testing in query feature."""
+    c: ClassVar[FieldProxy] = FieldProxy()
+
+    @classmethod
+    def table_name(cls):
+        return "posts"
+
+    post_id: Annotated[Optional[int], UseColumn("id")] = None
+    author_id: Annotated[int, UseColumn("author")]
+    post_title: Annotated[str, UseColumn("title")]
+    post_content: Annotated[str, UseColumn("content")]
+    published_at: Annotated[Optional[str], UseColumn("published_time")] = None
+    is_published: Annotated[bool, UseColumn("published")]
+
+    author: ClassVar[AsyncBelongsTo["AsyncMappedUser"]] = AsyncBelongsTo(
+        foreign_key="author",
+        inverse_of="posts"
+    )
+    comments: ClassVar[AsyncHasMany["AsyncMappedComment"]] = AsyncHasMany(
+        foreign_key="post_ref",
+        inverse_of="post"
+    )
+
+
+class AsyncMappedComment(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
+    """Async Comment model with custom column name mappings for testing in query feature."""
+    c: ClassVar[FieldProxy] = FieldProxy()
+
+    @classmethod
+    def table_name(cls):
+        return "comments"
+
+    comment_id: Annotated[Optional[int], UseColumn("id")] = None
+    post_id: Annotated[int, UseColumn("post_ref")]
+    author_id: Annotated[int, UseColumn("author")]
+    comment_text: Annotated[str, UseColumn("text")]
+    created_at: Annotated[Optional[str], UseColumn("created_time")] = None
+    is_approved: Annotated[bool, UseColumn("approved")]
+
+    post: ClassVar[AsyncBelongsTo["AsyncMappedPost"]] = AsyncBelongsTo(
+        foreign_key="post_ref",
+        inverse_of="comments"
+    )
+    author: ClassVar[AsyncBelongsTo["AsyncMappedUser"]] = AsyncBelongsTo(
         foreign_key="author",
         inverse_of="comments"
     )

@@ -1,0 +1,197 @@
+name: Test Case Request
+description: Propose a new generic test contract or a correction to an existing test.
+title: "[TEST] "
+labels: ["test-case", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This form is for a test-case proposal that has been accepted for review.**
+
+        If you want to propose a test case, start an [Ideas discussion](https://github.com/rhosocial/python-activerecord-testsuite/discussions/new?category=ideas) first.
+  - type: input
+    id: discussion
+    attributes:
+      label: Discussion link
+      description: Link to the discussion where this item was confirmed. If a maintainer asked you to file this directly, write `maintainer-created`.
+      placeholder: "https://github.com/rhosocial/python-activerecord-testsuite/discussions/123"
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        The testsuite is the shared contract for ten backend implementations.
+
+        **Gate:** a new or adjusted test must pass on all ten backends. It must
+        not use `pytest.skip`, capability-based skip mechanisms, or `xfail`.
+        If the behavior is specific to one backend or a subset, it belongs in
+        that backend's own test suite, not here.
+
+        The ten implementations are SQLite (built into the core), MySQL,
+        PostgreSQL, MariaDB, SQL Server, Oracle, Snowflake, ClickHouse,
+        BigQuery, and Firebird.
+
+        Read
+        [`add_new_testcase.md`](https://github.com/rhosocial/python-activerecord/blob/main/.claude/add_new_testcase.md)
+        before filling this form.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Testsuite category
+      options:
+        - basic
+        - query
+        - query_integration
+        - relation
+        - events
+        - mixins
+        - adapters
+        - backend
+        - ddl
+        - cte
+        - setop
+        - partition
+        - cli
+        - contracts
+        - examples
+        - realworld
+        - benchmark
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: change-type
+    attributes:
+      label: Change type
+      options:
+        - Add a new test
+        - Adjust an existing test
+    validations:
+      required: true
+
+  - type: input
+    id: existing-test
+    attributes:
+      label: Existing test
+      description: Required when adjusting an existing test. Link to the test file and test name.
+      placeholder: "src/rhosocial/activerecord/testsuite/feature/query/test_x.py::test_y"
+    validations:
+      required: false
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Behavior under test
+      description: State the observable result in one or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: SQL standard, vendor documentation, RFC, or an existing API contract that defines the expected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why-generic
+    attributes:
+      label: Why this is a generic contract
+      description: Explain why every backend should exhibit this behavior, not just one backend.
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-gap
+    attributes:
+      label: Current coverage gap
+      description: |
+        Why is the current coverage insufficient? If adjusting an existing test,
+        explain why the current assertion is wrong and what it should be.
+    validations:
+      required: true
+
+  - type: textarea
+    id: fixtures
+    attributes:
+      label: Fixtures and schema
+      description: Describe the models, schema, data, and any provider interface method needed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: capability
+    attributes:
+      label: Capability requirements
+      description: |
+        Which protocol or capability does the test rely on? Confirm that all ten
+        backends satisfy it and that no skip is needed.
+    validations:
+      required: true
+
+  - type: textarea
+    id: matrix
+    attributes:
+      label: Ten-backend expected matrix
+      description: All ten must be `pass`. Add a reason for each backend.
+      placeholder: |
+        | Backend | Result | Reason |
+        |---|---|---|
+        | SQLite (core) | pass | |
+        | MySQL | pass | |
+        | PostgreSQL | pass | |
+        | MariaDB | pass | |
+        | SQL Server | pass | |
+        | Oracle | pass | |
+        | Snowflake | pass | |
+        | ClickHouse | pass | |
+        | BigQuery | pass | |
+        | Firebird | pass | |
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Existing tests, fixtures, providers, and downstream version pins that must change.
+    validations:
+      required: true
+
+  - type: textarea
+    id: justification
+    attributes:
+      label: Justification
+      description: Why should this contract be added or changed now?
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Supporting evidence
+      description: Optional minimal snippet, SQL, or expected output. Do not paste a patch.
+      render: python
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I searched existing tests and issues and did not find a duplicate.
+          required: true
+        - label: I read the add-new-testcase standard.
+          required: true
+        - label: This behavior is generic and should be supported by all ten backends.
+          required: true
+        - label: This test can pass on all ten backends without skip or xfail.
+          required: true
+        - label: This request does not require changes to the core framework or testsuite core machinery.
+          required: true
+        - label: I removed credentials, tokens, and other secrets from this request.
+          required: true

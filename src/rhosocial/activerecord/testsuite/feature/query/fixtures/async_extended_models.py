@@ -1,4 +1,6 @@
 # src/rhosocial/activerecord/testsuite/feature/query/fixtures/async_extended_models.py
+"""Async extended model fixtures for query feature tests."""
+
 from decimal import Decimal
 from typing import Optional, ClassVar
 
@@ -6,14 +8,16 @@ from pydantic import Field, EmailStr
 
 from rhosocial.activerecord.model import AsyncActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin
 from rhosocial.activerecord.relation import AsyncHasMany, AsyncBelongsTo
 
 
-class AsyncUser(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
+class AsyncUser(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
     """Async User model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: Optional[int] = None
     username: str
@@ -25,10 +29,12 @@ class AsyncUser(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     orders: ClassVar[AsyncHasMany['AsyncExtendedOrder']] = AsyncHasMany(foreign_key='user_id', inverse_of='user')
 
 
-class AsyncExtendedOrder(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
+class AsyncExtendedOrder(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
     """Async ExtendedOrder model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "extended_orders"
+    @classmethod
+    def table_name(cls):
+        return "extended_orders"
 
     id: Optional[int] = None
     user_id: int
@@ -47,10 +53,12 @@ class AsyncExtendedOrder(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     user: ClassVar[AsyncBelongsTo['AsyncUser']] = AsyncBelongsTo(foreign_key='user_id', inverse_of='orders')
 
 
-class AsyncExtendedOrderItem(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
+class AsyncExtendedOrderItem(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
     """Async ExtendedOrderItem model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "extended_order_items"
+    @classmethod
+    def table_name(cls):
+        return "extended_order_items"
 
     id: Optional[int] = None
     order_id: int

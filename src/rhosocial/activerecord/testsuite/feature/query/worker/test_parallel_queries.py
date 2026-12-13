@@ -13,6 +13,9 @@ from decimal import Decimal
 import pytest
 from rhosocial.activerecord.worker import WorkerPool, TaskContext
 
+pytestmark = pytest.mark.serial
+
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Synchronous Task Functions
@@ -261,10 +264,40 @@ async def async_aggregate_query_task(ctx: TaskContext, conn_params: Dict) -> Dic
         await AsyncOrder.backend().disconnect()
 
 
+async def async_query_order_items_task(ctx: TaskContext, order_id: int, conn_params: Dict) -> List[Dict[str, Any]]:
+    """Query items for a specific order (async)."""
+    if conn_params is None:
+        raise ValueError("conn_params is required")
+
+    import importlib
+    backend_module = importlib.import_module(conn_params['backend_module'])
+    backend_class = getattr(backend_module, conn_params['backend_class_name'])
+    config_module = importlib.import_module(conn_params['config_class_module'])
+    config_class = getattr(config_module, conn_params['config_class_name'])
+    config = config_class(**conn_params['config_kwargs'])
+
+    from rhosocial.activerecord.testsuite.feature.query.fixtures.async_models import AsyncOrderItem
+
+    await AsyncOrderItem.configure(config, backend_class)
+
+    try:
+        items = await AsyncOrderItem.where(order_id=order_id).all()
+        return [
+            {
+                'id': i.id,
+                'product_name': i.product_name,
+                'quantity': i.quantity,
+                'unit_price': float(i.unit_price)
+            }
+            for i in items
+        ]
+    finally:
+        await AsyncOrderItem.backend().disconnect()
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Test Classes - Synchronous
 # ─────────────────────────────────────────────────────────────────────────────
-
 class TestParallelQueries:
     """Test parallel query operations with synchronous models."""
 
@@ -285,7 +318,7 @@ class TestParallelQueries:
             results = [f.result(timeout=60) for f in futures]
 
         # All counts should return the same value
-        assert len(set(results)) == 1
+        assert len(set(results)) == 1, "expected all counts to be equal"
 
     def test_parallel_order_queries_by_user(self, order_fixtures_for_worker):
         """Test parallel queries for orders by user."""
@@ -307,8 +340,8 @@ class TestParallelQueries:
             results = [f.result(timeout=60) for f in futures]
 
         # Verify results structure
-        assert len(results) == len(user_ids)
-        assert all(isinstance(r, list) for r in results)
+        assert len(results) == len(user_ids), "expected results for each user"
+        assert all(isinstance(r, list) for r in results), "expected list results"
 
     def test_parallel_aggregate_queries(self, order_fixtures_for_worker):
         """Test parallel aggregate queries."""
@@ -329,8 +362,8 @@ class TestParallelQueries:
         # All aggregate results should be consistent
         totals = {r['total'] for r in results}
         counts = {r['count'] for r in results}
-        assert len(totals) == 1
-        assert len(counts) == 1
+        assert len(totals) == 1, "expected consistent totals"
+        assert len(counts) == 1, "expected consistent counts"
 
     def test_parallel_order_item_queries(self, order_fixtures_for_worker):
         """Test parallel queries for order items."""
@@ -351,78 +384,4 @@ class TestParallelQueries:
             ]
             results = [f.result(timeout=60) for f in futures]
 
-        assert len(results) == len(order_ids)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Test Classes - Asynchronous
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestAsyncParallelQueries:
-    """Test parallel query operations with asynchronous models."""
-
-    @pytest.mark.asyncio
-    async def test_parallel_count_queries(self, async_order_fixtures_for_worker):
-        """Test parallel async count queries."""
-        AsyncUser, AsyncOrder, AsyncOrderItem = async_order_fixtures_for_worker['models']
-        conn_params = async_order_fixtures_for_worker['conn_params']
-
-        if conn_params is None:
-            pytest.skip("Provider does not implement WorkerTestProtocol")
-
-        with WorkerPool(n_workers=4) as pool:
-            futures = [
-                pool.submit(async_count_users_task, conn_params)
-                for _ in range(10)
-            ]
-            results = [f.result(timeout=60) for f in futures]
-
-        assert len(set(results)) == 1
-
-    @pytest.mark.asyncio
-    async def test_parallel_order_queries_by_user(self, async_order_fixtures_for_worker):
-        """Test parallel async queries for orders by user."""
-        AsyncUser, AsyncOrder, AsyncOrderItem = async_order_fixtures_for_worker['models']
-        conn_params = async_order_fixtures_for_worker['conn_params']
-
-        if conn_params is None:
-            pytest.skip("Provider does not implement WorkerTestProtocol")
-
-        # Use the same event loop as the fixture
-        users = await AsyncUser.query().limit(5).all()
-        user_ids = [u.id for u in users]
-
-        with WorkerPool(n_workers=4) as pool:
-            futures = [
-                pool.submit(async_query_orders_by_user_task, uid, conn_params)
-                for uid in user_ids
-            ]
-            results = [f.result(timeout=60) for f in futures]
-
-        assert len(results) == len(user_ids)
-        assert all(isinstance(r, list) for r in results)
-
-    @pytest.mark.asyncio
-    async def test_parallel_aggregate_queries(self, async_order_fixtures_for_worker):
-        """Test parallel async aggregate queries."""
-        AsyncUser, AsyncOrder, AsyncOrderItem = async_order_fixtures_for_worker['models']
-        conn_params = async_order_fixtures_for_worker['conn_params']
-
-        if conn_params is None:
-            pytest.skip("Provider does not implement WorkerTestProtocol")
-
-        with WorkerPool(n_workers=4) as pool:
-            futures = [
-                pool.submit(async_aggregate_query_task, conn_params)
-                for _ in range(5)
-            ]
-            results = [f.result(timeout=60) for f in futures]
-
-        totals = {r['total'] for r in results}
-        counts = {r['count'] for r in results}
-        assert len(totals) == 1
-        assert len(counts) == 1
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+        assert len(results) == len(order_ids), "expected results for each order"

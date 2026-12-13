@@ -1,4 +1,5 @@
 # src/rhosocial/activerecord/testsuite/feature/query/fixtures/annotated_adapter_models.py
+"""Model fixtures using Annotated-based type adapters for query feature tests."""
 
 import sys
 from typing import Any, List, Type, Dict, Optional, Set, get_origin, ClassVar
@@ -16,7 +17,7 @@ except ImportError:
 
 from rhosocial.activerecord.model import ActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin
 from rhosocial.activerecord.base.fields import UseAdapter
 from rhosocial.activerecord.backend.type_adapter import BaseSQLTypeAdapter
 
@@ -57,7 +58,10 @@ class ListToStringAdapter(BaseSQLTypeAdapter):
 class SearchableItem(IntegerPKMixin, ActiveRecord):
     """Model for testing Annotated Type Adapters."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = 'searchable_items'
+    @classmethod
+    def table_name(cls):
+        return 'searchable_items'
+
     id: Optional[int] = None
     name: str
     tags: Annotated[Optional[List[str]], UseAdapter(ListToStringAdapter(), str)] = None

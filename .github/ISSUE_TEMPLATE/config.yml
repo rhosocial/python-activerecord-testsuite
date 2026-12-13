@@ -1,0 +1,26 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Start a discussion
+    url: https://github.com/rhosocial/python-activerecord-testsuite/discussions/new/choose
+    about: Test-case proposals and suspected testsuite defects start here.
+  - name: Test case proposals
+    url: https://github.com/rhosocial/python-activerecord-testsuite/discussions/new?category=ideas
+    about: Propose a new shared test or a correction to an existing test.
+  - name: Testsuite bugs
+    url: https://github.com/rhosocial/python-activerecord-testsuite/discussions/new?category=general
+    about: Ask whether a failure is a testsuite defect or a backend defect.
+  - name: Security vulnerability
+    url: https://github.com/rhosocial/python-activerecord-testsuite/security/advisories/new
+    about: Report security vulnerabilities privately. Do not open a public issue or discussion.
+  - name: Issue policy and test-case requirements
+    url: https://github.com/rhosocial/python-activerecord-testsuite/blob/main/ISSUES.md
+    about: Read the issue scope and the ten-backend gate before opening an issue.
+  - name: Core library issues
+    url: https://github.com/rhosocial/python-activerecord/issues
+    about: Report core defects and feature requests in the core repository.
+  - name: New backend request
+    url: https://github.com/rhosocial/python-activerecord/discussions/new?category=ideas-feedback
+    about: New database backend proposals start in the core repository.
+  - name: Documentation
+    url: https://github.com/rhosocial/python-activerecord/wiki
+    about: Read the documentation and guides.

@@ -1,4 +1,6 @@
 # src/rhosocial/activerecord/testsuite/feature/query/fixtures/extended_models.py
+"""Extended model fixtures for query feature tests."""
+
 from decimal import Decimal
 from typing import Optional, ClassVar
 
@@ -6,14 +8,16 @@ from pydantic import Field, EmailStr
 
 from rhosocial.activerecord.model import ActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin
 from rhosocial.activerecord.relation import HasMany, BelongsTo
 
 
-class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class User(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """User model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: Optional[int] = None
     username: str
@@ -25,10 +29,12 @@ class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
     orders: ClassVar[HasMany['ExtendedOrder']] = HasMany(foreign_key='user_id', inverse_of='user')
 
 
-class ExtendedOrder(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class ExtendedOrder(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Extended Order model with additional fields for advanced grouping tests."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "extended_orders"
+    @classmethod
+    def table_name(cls):
+        return "extended_orders"
 
     id: Optional[int] = None
     user_id: int
@@ -49,10 +55,12 @@ class ExtendedOrder(IntegerPKMixin, TimestampMixin, ActiveRecord):
     user: ClassVar[BelongsTo['User']] = BelongsTo(foreign_key='user_id', inverse_of='orders')
 
 
-class ExtendedOrderItem(IntegerPKMixin, TimestampMixin, ActiveRecord):
+class ExtendedOrderItem(IntegerPKMixin, DefaultTimestampMixin, ActiveRecord):
     """Extended Order item model with basic relations."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "extended_order_items"
+    @classmethod
+    def table_name(cls):
+        return "extended_order_items"
 
     id: Optional[int] = None
     order_id: int

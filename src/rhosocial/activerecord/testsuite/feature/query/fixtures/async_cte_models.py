@@ -1,4 +1,6 @@
 # src/rhosocial/activerecord/testsuite/feature/query/fixtures/async_cte_models.py
+"""Async model fixtures for CTE query feature tests."""
+
 from decimal import Decimal
 from typing import Optional, ClassVar
 
@@ -6,14 +8,16 @@ from pydantic import Field
 
 from rhosocial.activerecord.model import AsyncActiveRecord
 from rhosocial.activerecord.base.field_proxy import FieldProxy
-from rhosocial.activerecord.field import IntegerPKMixin, TimestampMixin
+from rhosocial.activerecord.field import IntegerPKMixin, DefaultTimestampMixin
 from rhosocial.activerecord.relation import AsyncHasMany, AsyncBelongsTo
 
 
-class AsyncNode(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
+class AsyncNode(IntegerPKMixin, DefaultTimestampMixin, AsyncActiveRecord):
     """Async Node model for tree structure tests (recursive CTEs)."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "nodes"
+    @classmethod
+    def table_name(cls):
+        return "nodes"
 
     id: Optional[int] = None
     name: str
