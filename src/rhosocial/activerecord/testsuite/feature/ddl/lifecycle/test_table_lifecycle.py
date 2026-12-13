@@ -7,11 +7,12 @@ that holds on every engine -- the statements the plan carries are the statements
 that run, the failure policy agrees with the backend's transactional-DDL answer,
 and the table really exists (or really does not) afterwards.
 """
-import pytest
 
+import pytest
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRole
-from rhosocial.activerecord.base import TableDDLOperation
+from rhosocial.activerecord.base import TableDDLExecutor, TableDDLOperation
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 
 def _query_reaches_table(model) -> bool:
@@ -41,20 +42,31 @@ def _table_exists(model) -> bool:
         return _query_reaches_table(model)
 
 
+def _executor(model) -> TableDDLExecutor:
+    return TableDDLExecutor(model.backend())
+
+
+def _deriver(model) -> _TableDeriver:
+    return _TableDeriver(model, model.backend().dialect)
+
+
+def _drop_if_present(model) -> None:
+    if _table_exists(model):
+        _executor(model).execute(_deriver(model).drop_plan(if_exists=True))
+
+
 @pytest.fixture(autouse=True)
 def no_lifecycle_table(lifecycle_item):
     """Start and end every test with the table absent."""
     model = lifecycle_item
-    if _table_exists(model):
-        model.migrator().drop_table()
+    _drop_if_present(model)
     yield
-    if _table_exists(model):
-        model.migrator().drop_table()
+    _drop_if_present(model)
 
 
 def test_create_table_runs_the_backends_ordered_chain(lifecycle_item):
     model = lifecycle_item
-    result = model.migrator().create_table()
+    result = _executor(model).execute(_deriver(model).create_plan())
 
     assert result.operation is TableDDLOperation.CREATE
     assert result.plan.table_name == model.table_name()
@@ -75,7 +87,7 @@ def test_create_table_runs_the_backends_ordered_chain(lifecycle_item):
 
 def test_create_table_dry_run_applies_nothing(lifecycle_item):
     model = lifecycle_item
-    result = model.migrator().create_table(dry_run=True)
+    result = _executor(model).execute(_deriver(model).create_plan(), dry_run=True)
 
     assert result.dry_run is True
     assert result.count == len(result.plan.statements)
@@ -85,9 +97,9 @@ def test_create_table_dry_run_applies_nothing(lifecycle_item):
 
 def test_drop_table_runs_the_reverse_chain(lifecycle_item):
     model = lifecycle_item
-    model.migrator().create_table()
+    _executor(model).execute(_deriver(model).create_plan())
 
-    result = model.migrator().drop_table()
+    result = _executor(model).execute(_deriver(model).drop_plan())
 
     assert result.operation is TableDDLOperation.DROP
     assert result.plan.table_name == model.table_name()

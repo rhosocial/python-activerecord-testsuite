@@ -6,8 +6,6 @@ the order model group uses.  A definition holds one table's DDL expressions;
 the L2 fixtures in ``setop/conftest.py`` compose and execute them.
 """
 
-from rhosocial.activerecord.migration.manager import TableMigrationManager  # noqa: E402
-
 from rhosocial.activerecord.backend.expression import ColumnConstraint as Constraint
 from rhosocial.activerecord.backend.expression import ColumnDefinition as Column
 from rhosocial.activerecord.backend.expression import CreateTableStatement as CreateTable
@@ -28,6 +26,7 @@ from rhosocial.activerecord.backend.expression.types import FloatType as Float
 from rhosocial.activerecord.backend.expression.types import IntegerType as Int
 from rhosocial.activerecord.backend.expression.types import TextType, TimestampType
 from rhosocial.activerecord.backend.expression.types import VarCharType as VarChar
+from rhosocial.activerecord.base.derivation import _TableDeriver  # noqa: E402
 
 from rhosocial.activerecord.testsuite.feature.setop.fixtures.async_models import (
     AsyncOrder,
@@ -118,7 +117,7 @@ class Definition:
         return Column(self.dialect, name, sql_type, constraints=constraints or [])
 
     def auto_pk(self, name="id"):
-        data_type, attributes = TableMigrationManager.integer_auto_increment_parts(
+        data_type, attributes = _TableDeriver.integer_auto_increment_parts(
             self.dialect, Int(self.dialect)
         )
         return Column(

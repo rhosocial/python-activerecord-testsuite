@@ -9,6 +9,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
     TableUniqueConstraint,
 )
 from rhosocial.activerecord.base import ModelDDLDeclaration, UseSqlType
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 
 def _constraint_branches(model, field):
@@ -43,7 +44,7 @@ class TestZeroDeclarationDerivation:
         """A zero-declaration model must build real DDL via the suggestion
         tables, not just expose source declarations."""
         dialect = database.dialect
-        sql = bare_class.migrator(dialect=dialect).create_statement().to_sql()[0]
+        sql = _TableDeriver(bare_class, dialect).create_statement().to_sql()[0]
         # Identifier casing is backend policy (e.g. Firebird/Oracle uppercase
         # and quote identifiers), so compare case-insensitively.
         sql_lower = sql.lower()

@@ -7,9 +7,10 @@ from a reset identity state and the round-trip test never sees a leftover row.
 """
 
 import pytest
-
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
+from rhosocial.activerecord.base.derivation import _TableDeriver
+
 from rhosocial.activerecord.testsuite.feature.suggestions.fixtures.operations import (
     suggestion_fixtures,
 )
@@ -73,11 +74,11 @@ def dialect(database):
 def suggestion_schema(database):
     """Create the three scenario tables, then drop them."""
     create_statements = tuple(
-        fixture.source.migrator(dialect=database.dialect).create_statement()
+        _TableDeriver(fixture.source, database.dialect).create_statement()
         for fixture in suggestion_fixtures()
     )
     drop_statements = tuple(
-        fixture.source.migrator(dialect=database.dialect).drop_statement()
+        _TableDeriver(fixture.source, database.dialect).drop_statement()
         for fixture in suggestion_fixtures()
     )
     for statement in create_statements:

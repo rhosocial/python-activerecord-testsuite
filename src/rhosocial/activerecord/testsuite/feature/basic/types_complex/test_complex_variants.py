@@ -23,6 +23,7 @@ from rhosocial.activerecord.backend.expression.types import (
     IntervalType,
     XmlType,
 )
+from rhosocial.activerecord.base.derivation import _TableDeriver
 from rhosocial.activerecord.base.fields import UseAdapter, UseColumnType, UseSqlType
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
@@ -149,11 +150,11 @@ def test_annotated_declares_section5_annotations():
 def test_sync_async_twins_derive_identical_ddl(database, schema):
     """A one-sided sync/async drift must fail (P4)."""
     dialect = database.dialect
-    assert ComplexRow.migrator(dialect=dialect).create_statement().to_sql() == (
-        AsyncComplexRow.migrator(dialect=dialect).create_statement().to_sql()
+    assert _TableDeriver(ComplexRow, dialect).create_statement().to_sql() == (
+        _TableDeriver(AsyncComplexRow, dialect).create_statement().to_sql()
     )
-    assert ComplexRowAnnotated.migrator(dialect=dialect).create_statement().to_sql() == (
-        AsyncComplexRowAnnotated.migrator(dialect=dialect).create_statement().to_sql()
+    assert _TableDeriver(ComplexRowAnnotated, dialect).create_statement().to_sql() == (
+        _TableDeriver(AsyncComplexRowAnnotated, dialect).create_statement().to_sql()
     )
 
 

@@ -18,6 +18,7 @@ from decimal import Decimal
 
 import pytest
 from rhosocial.activerecord.base import DerivedField, UseAdapter, UseColumn
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.field_models import (
     FIELD_VARIANT_FIXTURES,
@@ -77,9 +78,9 @@ class TestFieldVariants:
         """Renaming and adapting do not change the derived DDL (P2)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = field_row_class.migrator(dialect=dialect).create_statement().to_sql()
+        bare_ddl = _TableDeriver(field_row_class, dialect).create_statement().to_sql()
         annotated_ddl = (
-            field_row_annotated_class.migrator(dialect=dialect).create_statement().to_sql()
+            _TableDeriver(field_row_annotated_class, dialect).create_statement().to_sql()
         )
         assert bare_ddl == annotated_ddl
 
@@ -94,11 +95,11 @@ class TestFieldVariants:
 
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert field_row_class.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncFieldRow.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(field_row_class, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncFieldRow, dialect).create_statement().to_sql()
         )
-        assert field_row_annotated_class.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncFieldRowAnnotated.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(field_row_annotated_class, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncFieldRowAnnotated, dialect).create_statement().to_sql()
         )
 
     def test_both_variants_round_trip_values(

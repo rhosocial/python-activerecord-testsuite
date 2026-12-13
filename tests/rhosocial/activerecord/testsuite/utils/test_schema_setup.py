@@ -3,10 +3,11 @@
 
 from types import SimpleNamespace
 
-import rhosocial.activerecord.testsuite.utils.schema_setup as schema_setup
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.impl.dummy.dialect import DummyDialect
+
+import rhosocial.activerecord.testsuite.utils.schema_setup as schema_setup
 from rhosocial.activerecord.testsuite.utils.schema_setup import (
     create_table_for_test,
     create_tables_once,
@@ -263,19 +264,19 @@ def test_failed_truncate_falls_back_to_idempotent_create():
     assert fixture.create_table.table_options.or_replace is True
 
 
-def test_adapt_model_fixtures_skips_projections_and_keeps_indexes():
+def test_adapt_model_fixtures_skips_projections_and_keeps_indexes(monkeypatch):
     """Basic-feature ``TableFixture`` objects are adapted without DDL replay."""
     create_stmt = FakeStatement("CREATE TABLE t (id INT)")
     drop_stmt = FakeStatement("DROP TABLE t")
     index_stmt = FakeStatement("CREATE INDEX ix_t ON t (id)")
 
-    class _FakeSource:
-        """A declaration source exposing only the manager entry point."""
+    class _FakeDeriver:
+        """A derivation stand-in that returns the prepared statements."""
 
-        def migrator(self, *, backend=None, dialect=None):
-            return _FakeManager()
+        def __init__(self, source, dialect):
+            self.source = source
+            self.dialect = dialect
 
-    class _FakeManager:
         def create_statement(self):
             return create_stmt
 
@@ -285,10 +286,12 @@ def test_adapt_model_fixtures_skips_projections_and_keeps_indexes():
         def create_index_statements(self):
             return (index_stmt,)
 
+    monkeypatch.setattr(schema_setup, "_TableDeriver", _FakeDeriver)
+
     dialect = CapabilityDialect(truncate=True)
     database = FakeDatabase(dialect)
     fixtures = (
-        SimpleNamespace(source=_FakeSource(), table="t"),
+        SimpleNamespace(source=object(), table="t"),
         SimpleNamespace(source=None, table="a_projection"),
     )
 

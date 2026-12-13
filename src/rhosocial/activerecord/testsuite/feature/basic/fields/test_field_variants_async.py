@@ -10,6 +10,7 @@ from decimal import Decimal
 
 import pytest
 from rhosocial.activerecord.base import DerivedField, UseAdapter, UseColumn
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.field_models import (
     FIELD_VARIANT_FIXTURES,
@@ -77,9 +78,9 @@ class TestAsyncFieldVariants:
         """Renaming and adapting do not change the derived DDL (P2)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = async_field_row_class.migrator(dialect=dialect).create_statement().to_sql()
+        bare_ddl = _TableDeriver(async_field_row_class, dialect).create_statement().to_sql()
         annotated_ddl = (
-            async_field_row_annotated_class.migrator(dialect=dialect).create_statement().to_sql()
+            _TableDeriver(async_field_row_annotated_class, dialect).create_statement().to_sql()
         )
         assert bare_ddl == annotated_ddl
 
@@ -87,11 +88,11 @@ class TestAsyncFieldVariants:
         """A one-sided sync/async drift must fail (P4)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert FieldRow.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncFieldRow.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(FieldRow, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncFieldRow, dialect).create_statement().to_sql()
         )
-        assert FieldRowAnnotated.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncFieldRowAnnotated.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(FieldRowAnnotated, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncFieldRowAnnotated, dialect).create_statement().to_sql()
         )
 
     async def test_both_variants_round_trip_values(

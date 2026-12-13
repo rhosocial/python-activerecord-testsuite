@@ -4,11 +4,12 @@
 Method names and signatures are identical to the synchronous model; only the
 await points differ.
 """
-import pytest
 
+import pytest
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRole
-from rhosocial.activerecord.base import TableDDLOperation
+from rhosocial.activerecord.base import AsyncTableDDLExecutor, TableDDLOperation
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 
 async def _query_reaches_table(model) -> bool:
@@ -34,9 +35,17 @@ async def _table_exists(model) -> bool:
         return await _query_reaches_table(model)
 
 
+def _executor(model) -> AsyncTableDDLExecutor:
+    return AsyncTableDDLExecutor(model.backend())
+
+
+def _deriver(model) -> _TableDeriver:
+    return _TableDeriver(model, model.backend().dialect)
+
+
 async def _drop_if_present(model) -> None:
     if await _table_exists(model):
-        await model.migrator().drop_table()
+        await _executor(model).execute(_deriver(model).drop_plan(if_exists=True))
 
 
 @pytest.fixture(autouse=True)
@@ -52,7 +61,7 @@ async def test_async_create_table_runs_the_backends_ordered_chain(
     async_lifecycle_item,
 ):
     model = async_lifecycle_item
-    result = await model.migrator().create_table()
+    result = await _executor(model).execute(_deriver(model).create_plan())
 
     assert result.operation is TableDDLOperation.CREATE
     assert result.plan.table_name == model.table_name()
@@ -72,7 +81,7 @@ async def test_async_create_table_runs_the_backends_ordered_chain(
 
 async def test_async_create_table_dry_run_applies_nothing(async_lifecycle_item):
     model = async_lifecycle_item
-    result = await model.migrator().create_table(dry_run=True)
+    result = await _executor(model).execute(_deriver(model).create_plan(), dry_run=True)
 
     assert result.dry_run is True
     assert result.count == len(result.plan.statements)
@@ -82,9 +91,9 @@ async def test_async_create_table_dry_run_applies_nothing(async_lifecycle_item):
 
 async def test_async_drop_table_runs_the_reverse_chain(async_lifecycle_item):
     model = async_lifecycle_item
-    await model.migrator().create_table()
+    await _executor(model).execute(_deriver(model).create_plan())
 
-    result = await model.migrator().drop_table()
+    result = await _executor(model).execute(_deriver(model).drop_plan())
 
     assert result.operation is TableDDLOperation.DROP
     assert result.plan.table_name == model.table_name()

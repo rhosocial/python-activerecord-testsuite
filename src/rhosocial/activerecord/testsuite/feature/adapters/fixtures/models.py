@@ -10,8 +10,6 @@ Expression names are imported under short aliases so the definitions stay
 readable.
 """
 
-from rhosocial.activerecord.field import IntegerPKMixin
-
 from typing import Optional
 
 from pydantic import ConfigDict
@@ -25,6 +23,8 @@ from rhosocial.activerecord.backend.expression.types import (
 )
 from rhosocial.activerecord.backend.expression.types import TextType as Text
 from rhosocial.activerecord.backend.expression.types import VarCharType
+from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
 # --- Generic column type concepts (local to this group) --------------------
@@ -129,5 +129,6 @@ class NeutralTypesFixture:
 
     def __init__(self, dialect):
         self.dialect = dialect
-        self.create_table = self.model.migrator(dialect=dialect).create_statement()
-        self.drop_table = self.model.migrator(dialect=dialect).drop_statement()
+        deriver = _TableDeriver(self.model, dialect)
+        self.create_table = deriver.create_statement()
+        self.drop_table = deriver.drop_statement()

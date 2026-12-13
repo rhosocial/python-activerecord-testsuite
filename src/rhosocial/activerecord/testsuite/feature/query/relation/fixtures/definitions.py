@@ -13,8 +13,6 @@ Expression names are imported under short aliases so the definitions stay
 readable.
 """
 
-from rhosocial.activerecord.migration.manager import TableMigrationManager  # noqa: E402
-
 from rhosocial.activerecord.backend.expression import ColumnConstraint as Constraint
 from rhosocial.activerecord.backend.expression import ColumnDefinition as Column
 from rhosocial.activerecord.backend.expression import CreateTableStatement as CreateTable
@@ -25,6 +23,7 @@ from rhosocial.activerecord.backend.expression.statements import (
 )
 from rhosocial.activerecord.backend.expression.types import IntegerType as Int
 from rhosocial.activerecord.backend.expression.types import TextType, VarCharType
+from rhosocial.activerecord.base.derivation import _TableDeriver  # noqa: E402
 
 from . import resolve
 
@@ -85,7 +84,7 @@ class Definition:
         return Column(self.dialect, name, sql_type, constraints=constraints or [])
 
     def auto_pk(self, name="id"):
-        data_type, attributes = TableMigrationManager.integer_auto_increment_parts(
+        data_type, attributes = _TableDeriver.integer_auto_increment_parts(
             self.dialect, Int(self.dialect)
         )
         return Column(

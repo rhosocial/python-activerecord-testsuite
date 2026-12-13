@@ -10,6 +10,7 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -87,10 +88,10 @@ class TestAsyncValidationVariants:
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
         bare_ddl = (
-            async_plain_validated_row_class.migrator(dialect=dialect).create_statement().to_sql()
+            _TableDeriver(async_plain_validated_row_class, dialect).create_statement().to_sql()
         )
         annotated_ddl = (
-            async_validated_row_class.migrator(dialect=dialect).create_statement().to_sql()
+            _TableDeriver(async_validated_row_class, dialect).create_statement().to_sql()
         )
         assert bare_ddl == annotated_ddl
 
@@ -98,11 +99,11 @@ class TestAsyncValidationVariants:
         """A one-sided sync/async drift must fail (P4)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert PlainValidatedRow.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncPlainValidatedRow.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(PlainValidatedRow, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncPlainValidatedRow, dialect).create_statement().to_sql()
         )
-        assert ValidatedRow.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncValidatedRow.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(ValidatedRow, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncValidatedRow, dialect).create_statement().to_sql()
         )
 
     async def test_both_variants_round_trip_values(

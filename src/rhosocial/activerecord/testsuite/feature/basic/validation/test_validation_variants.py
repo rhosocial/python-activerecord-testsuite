@@ -16,6 +16,7 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
+from rhosocial.activerecord.base.derivation import _TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -89,8 +90,8 @@ class TestValidationVariants:
         """Validation annotations do not change the derived DDL (P2)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = plain_validated_row_class.migrator(dialect=dialect).create_statement().to_sql()
-        annotated_ddl = validated_row_class.migrator(dialect=dialect).create_statement().to_sql()
+        bare_ddl = _TableDeriver(plain_validated_row_class, dialect).create_statement().to_sql()
+        annotated_ddl = _TableDeriver(validated_row_class, dialect).create_statement().to_sql()
         assert bare_ddl == annotated_ddl
 
     def test_sync_async_twins_derive_identical_ddl(
@@ -104,11 +105,11 @@ class TestValidationVariants:
 
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert plain_validated_row_class.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncPlainValidatedRow.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(plain_validated_row_class, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncPlainValidatedRow, dialect).create_statement().to_sql()
         )
-        assert validated_row_class.migrator(dialect=dialect).create_statement().to_sql() == (
-            AsyncValidatedRow.migrator(dialect=dialect).create_statement().to_sql()
+        assert _TableDeriver(validated_row_class, dialect).create_statement().to_sql() == (
+            _TableDeriver(AsyncValidatedRow, dialect).create_statement().to_sql()
         )
 
     def test_both_variants_round_trip_values(
