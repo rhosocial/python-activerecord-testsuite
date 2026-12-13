@@ -8,7 +8,7 @@ checked in ``test_drop_table_answers.py``.
 """
 
 import dataclasses
-import inspect
+from ..signatures import signature_of
 
 import pytest
 
@@ -71,7 +71,7 @@ def test_c0_the_protocol_has_one_method():
     method_name = "suggest_drop_table"
     methods = [name for name in vars(DropTableSuggestionSupport) if not name.startswith("_")]
     assert methods == [method_name]
-    signature = inspect.signature(vars(DropTableSuggestionSupport)[method_name], eval_str=True)
+    signature = signature_of(vars(DropTableSuggestionSupport)[method_name])
     parameters = list(signature.parameters.values())
     assert [parameter.name for parameter in parameters] == ["self", "request"]
     assert parameters[1].annotation is DropTableRequest

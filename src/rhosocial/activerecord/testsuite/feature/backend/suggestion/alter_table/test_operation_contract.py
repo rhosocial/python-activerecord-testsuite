@@ -10,7 +10,7 @@ fails here, and so does one that adds a field to a shared value.
 """
 
 import dataclasses
-import inspect
+from ..signatures import signature_of
 
 import pytest
 
@@ -108,7 +108,7 @@ def test_c0_the_operation_has_one_request_protocol_method_and_value(operation):
     request_class, protocol, method_name, value_class = _schema(operation)
     methods = [name for name in vars(protocol) if not name.startswith("_")]
     assert methods == [method_name]
-    signature = inspect.signature(vars(protocol)[method_name], eval_str=True)
+    signature = signature_of(vars(protocol)[method_name])
     parameters = list(signature.parameters.values())
     assert [parameter.name for parameter in parameters] == ["self", "request"]
     assert parameters[1].annotation is request_class

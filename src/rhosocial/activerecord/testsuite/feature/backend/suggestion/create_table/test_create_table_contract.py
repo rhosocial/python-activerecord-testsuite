@@ -8,7 +8,7 @@ checked in ``test_create_table_answers.py``.
 """
 
 import dataclasses
-import inspect
+from ..signatures import signature_of
 
 import pytest
 
@@ -73,7 +73,7 @@ def test_c0_the_protocol_has_one_method():
     method_name = "suggest_create_table"
     methods = [name for name in vars(CreateTableSuggestionSupport) if not name.startswith("_")]
     assert methods == [method_name]
-    signature = inspect.signature(vars(CreateTableSuggestionSupport)[method_name], eval_str=True)
+    signature = signature_of(vars(CreateTableSuggestionSupport)[method_name])
     parameters = list(signature.parameters.values())
     assert [parameter.name for parameter in parameters] == ["self", "request"]
     assert parameters[1].annotation is CreateTableRequest
