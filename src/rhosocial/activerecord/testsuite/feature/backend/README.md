@@ -1,7 +1,11 @@
 # Backend Feature Support
 
-Backend-specific feature declaration utilities. Unlike other directories here, this is not a test
-category — it provides capability-discovery helpers consumed by the testing infrastructure.
+Backend-specific feature declaration utilities and the backend-suggestion contracts.
+
+`suggestion/` holds the shared suggestion contracts, one subdirectory per family
+(partition, CREATE/DROP/ALTER TABLE, data types, table reshape, DML returning)
+plus the cross-group scenarios. Its `conftest.py` provides the environment
+chain every family imports; see [suggestion/README.md](suggestion/README.md).
 
 | File | Description |
 |------|-------------|

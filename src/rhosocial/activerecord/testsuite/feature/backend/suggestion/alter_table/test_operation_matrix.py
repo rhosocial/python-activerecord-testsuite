@@ -1,0 +1,107 @@
+# src/rhosocial/activerecord/testsuite/feature/backend/suggestion/alter_table/test_operation_matrix.py
+"""What this backend's ALTER answers mean, per operation (C3, C5).
+
+The contract in ``test_operation_contract.py`` is about shape. This module is
+about content: an implemented operation answers as a native chain, a refusal,
+or a satisfied answer with no value. Nothing here asserts a specific answer for
+a specific backend -- that is the backend's own live probe -- but every answer
+must be one of the three kinds, and a refusal must name a typed alternative or
+fallback plus a reason.
+"""
+
+import pytest
+
+from rhosocial.activerecord.backend.suggestion import (
+    AlterSuggestionBase,
+    AlterTableOperation,
+    ChangePointFallback,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    definitions,
+    resolve_alter_suggestion,
+)
+
+_OPERATIONS = list(AlterTableOperation)
+
+_REQUIRED = {
+    AlterTableOperation.DROP_COLUMN: {"name": "legacy"},
+    AlterTableOperation.RENAME_COLUMN: {"name": "legacy", "new_name": "current"},
+    AlterTableOperation.MODIFY_COLUMN: {"name": "amount"},
+    AlterTableOperation.REORDER_COLUMN: {"name": "amount"},
+    AlterTableOperation.DROP_INDEX: {"name": "ix_amount"},
+    AlterTableOperation.RENAME_INDEX: {"name": "ix_amount", "new_name": "ix_value"},
+    AlterTableOperation.RENAME_CONSTRAINT: {"name": "uq_amount", "new_name": "uq_value"},
+    AlterTableOperation.DROP_SEQUENCE: {"name": "amount_seq"},
+    AlterTableOperation.ALTER_SEQUENCE: {"name": "amount_seq"},
+    AlterTableOperation.RENAME_TABLE: {"new_name": "orders_v2"},
+}
+
+
+def _camel(operation):
+    return "".join(part.capitalize() for part in operation.value.split("_"))
+
+
+def _request_class(operation):
+    request_name = "Alter" + _camel(operation) + "Request"
+    assert request_name in vars(definitions), f"{request_name} is missing from the shared schema"
+    return vars(definitions)[request_name]
+
+
+def _request(operation):
+    return _request_class(operation)(**_REQUIRED.get(operation, {}))
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_an_implemented_operation_answers_one_of_three_kinds(dialect, operation):
+    resolution = resolve_alter_suggestion(dialect, _request(operation))
+    if not resolution.implemented:
+        return
+    answer = resolution.answer
+    assert isinstance(answer, AlterSuggestionBase)
+    if answer.status is SuggestionAnswerStatus.REFUSED:
+        assert answer.state is SuggestionValueState.ABSENT
+        return
+    assert answer.status is SuggestionAnswerStatus.SATISFIED
+    if answer.state is SuggestionValueState.VALUED:
+        assert answer.statements
+    else:
+        assert answer.statements == ()
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_a_refusal_names_an_alternative_or_a_fallback(dialect, operation):
+    resolution = resolve_alter_suggestion(dialect, _request(operation))
+    if not resolution.implemented:
+        return
+    answer = resolution.answer
+    if answer.status is not SuggestionAnswerStatus.REFUSED:
+        return
+    assert answer.alternatives or answer.fallbacks
+    assert all(isinstance(item, AlterTableOperation) for item in answer.alternatives)
+    assert all(isinstance(item, ChangePointFallback) for item in answer.fallbacks)
+    assert answer.reason
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_an_implemented_answer_reports_what_was_requested(dialect, operation):
+    request = _request(operation)
+    resolution = resolve_alter_suggestion(dialect, request)
+    if not resolution.implemented:
+        return
+    assert resolution.answer.reports_cover(request.requested)
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_an_implemented_answer_is_reproducible(dialect, operation):
+    request = _request(operation)
+    first = resolve_alter_suggestion(dialect, request)
+    second = resolve_alter_suggestion(dialect, request)
+    assert first.implemented == second.implemented
+    if not first.implemented:
+        return
+    assert first.answer.status is second.answer.status
+    assert first.answer.state is second.answer.state
+    assert first.answer.step_roles == second.answer.step_roles
+    assert first.answer.alternatives == second.answer.alternatives
+    assert first.answer.fallbacks == second.answer.fallbacks
+    assert first.answer.property_reports == second.answer.property_reports
