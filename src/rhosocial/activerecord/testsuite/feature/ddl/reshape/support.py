@@ -21,7 +21,11 @@ from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.types import IntegerType, TextType
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.backend.suggestion import ReshapeMode, TableReshapeRequest
+from rhosocial.activerecord.backend.suggestion import (
+    ReshapeMode,
+    ReshapeStrategy,
+    TableReshapeRequest,
+)
 
 DDL = ExecutionOptions(stmt_type=StatementType.DDL)
 DML = ExecutionOptions(stmt_type=StatementType.DML)
@@ -140,4 +144,17 @@ def merge_request(dialect, sources, target, staging, backups):
             )
             for _ in sources
         ),
+    )
+
+
+def native_request(dialect, name, backup):
+    return TableReshapeRequest(
+        mode=ReshapeMode.RESHAPE,
+        sources=(Table(dialect, name),),
+        targets=(Table(dialect, name),),
+        target_declarations=(declaration(dialect, name),),
+        staging_names=(f"{name}__staging",),
+        backup_names=(backup,),
+        column_mappings=(MAPPING,),
+        strategy=ReshapeStrategy.NATIVE,
     )
