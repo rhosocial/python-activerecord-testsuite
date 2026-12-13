@@ -44,8 +44,11 @@ def _deriver(model) -> _TableDeriver:
 
 
 async def _drop_if_present(model) -> None:
+    # Existence is already established, so the drop carries no IF EXISTS:
+    # not every dialect can spell it (Oracle refuses it), and asking for it
+    # would raise UnsupportedFeatureError on a table that is there.
     if await _table_exists(model):
-        await _executor(model).execute(_deriver(model).drop_plan(if_exists=True))
+        await _executor(model).execute(_deriver(model).drop_plan())
 
 
 @pytest.fixture(autouse=True)
