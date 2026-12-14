@@ -32,4 +32,4 @@ The shared schema lives in core (`backend.suggestion`):
 | File | Question |
 |------|----------|
 | `test_operation_contract.py` | does the shared schema have the contract's shape (C0-C2, C4) with a stub dialect? |
-| `test_operation_matrix.py` | is this backend's content one of the reportable kinds, consistently (C3, C5)? |
+| `test_operation_matrix.py` | is this backend's content one of the reportable kinds, consistently, and does every operation resolve to its own protocol and value class (C3-C5)? |

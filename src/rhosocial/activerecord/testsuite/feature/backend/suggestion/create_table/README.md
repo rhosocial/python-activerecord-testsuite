@@ -23,4 +23,6 @@ absence is a **structural skip**, never an `absent` value.
 | C6 | the request accepts only its declared properties and rejects a bare table name |
 
 `test_create_table_contract.py` checks the shared shape with a stub dialect;
-`test_create_table_answers.py` checks this backend's answer consistency.
+`test_create_table_answers.py` checks this backend's answer consistency;
+`test_create_table_layout_contract.py` checks the layout decision point's
+protocol presence, answer shape, refusal shape and structural skip.

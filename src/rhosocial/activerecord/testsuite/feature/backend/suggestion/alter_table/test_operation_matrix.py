@@ -10,7 +10,6 @@ fallback plus a reason.
 """
 
 import pytest
-
 from rhosocial.activerecord.backend.suggestion import (
     AlterModifyColumnRequest,
     AlterSuggestionBase,
@@ -22,8 +21,9 @@ from rhosocial.activerecord.backend.suggestion import (
     TableAdvisory,
     definitions,
     dialect_transactional_ddl,
-    resolve_alter_suggestion,
 )
+from rhosocial.activerecord.backend.suggestion import protocols as suggestion_protocols
+from rhosocial.activerecord.backend.suggestion import resolve_alter_suggestion
 
 _OPERATIONS = list(AlterTableOperation)
 
@@ -45,14 +45,45 @@ def _camel(operation):
     return "".join(part.capitalize() for part in operation.value.split("_"))
 
 
-def _request_class(operation):
-    request_name = "Alter" + _camel(operation) + "Request"
+def _schema(operation):
+    """The request, protocol and value class the operation is named by."""
+    stem = "Alter" + _camel(operation)
+    request_name = stem + "Request"
+    protocol_name = stem + "SuggestionSupport"
+    value_name = stem + "Suggestion"
     assert request_name in vars(definitions), f"{request_name} is missing from the shared schema"
-    return vars(definitions)[request_name]
+    assert protocol_name in vars(
+        suggestion_protocols
+    ), f"{protocol_name} is missing from the shared schema"
+    assert value_name in vars(definitions), f"{value_name} is missing from the shared schema"
+    return (
+        vars(definitions)[request_name],
+        vars(suggestion_protocols)[protocol_name],
+        vars(definitions)[value_name],
+    )
+
+
+def _request_class(operation):
+    return _schema(operation)[0]
 
 
 def _request(operation):
     return _request_class(operation)(**_REQUIRED.get(operation, {}))
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_the_resolution_maps_each_operation_to_its_protocol_and_value(dialect, operation):
+    """Presence of the operation's protocol, and only it, decides the answer type."""
+    request_class, protocol, value_class = _schema(operation)
+    request = _request(operation)
+    assert type(request) is request_class
+    assert request.operation is operation
+    resolution = resolve_alter_suggestion(dialect, request)
+    assert resolution.implemented is isinstance(dialect, protocol)
+    if resolution.implemented:
+        assert isinstance(resolution.answer, value_class)
+    else:
+        assert resolution.answer is None
 
 
 @pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
