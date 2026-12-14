@@ -14,6 +14,7 @@ only to adapt the dialect, so the version-gated capability probes answer.
 | `data_types` | suggested data types and specific backend types |
 | `table_reshape/` | table reshape, swap and data-copy suggestions |
 | `dml_returning/` | DML returning mechanisms and read-back plans |
+| `explain_format/` | EXPLAIN output format: request facts, answer states, alternatives and property reports |
 | `scenarios/` | the four suggestion groups exercised together against a live database |
 
 ## Shape
