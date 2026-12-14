@@ -7,15 +7,18 @@ contains. A preference the dialect cannot honour is either refused
 (``strict=True``) or downgraded with an ``honoured=False`` report.
 """
 
+import pytest
+from rhosocial.activerecord.backend.expression import StringColumn
+from rhosocial.activerecord.backend.expression.functions import concat_op
 from rhosocial.activerecord.backend.suggestion import (
     ConcatenationMechanism,
     ConcatenationProperty,
     FunctionRequest,
-    SuggestionAnswerStatus,
-    SuggestionValueState,
     StringConcatenationRequest,
     StringConcatenationResolution,
     StringConcatenationSuggestion,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
     resolve_functions,
     resolve_string_concatenation,
 )
@@ -190,3 +193,35 @@ def test_c8_reports_cover_the_request(string_concatenation_dialect):
         return
     names = {report.name for report in answer.property_reports}
     assert names == {item.value for item in _REQUEST.requested}
+
+
+def _build_concat_op(dialect, columns):
+    return concat_op(dialect, *columns)
+
+
+def _build_string_concat(dialect, columns):
+    return columns[0].concat(*columns[1:])
+
+
+@pytest.mark.parametrize(
+    "build",
+    [_build_concat_op, _build_string_concat],
+    ids=["concat_op", "string_concat"],
+)
+def test_c9_the_chain_asks_once_with_the_total_operand_count(
+    string_concatenation_dialect, monkeypatch, build
+):
+    dialect = string_concatenation_dialect
+    requests = []
+    original = type(dialect).suggest_string_concatenation
+
+    def recording(self, request):
+        requests.append(request)
+        return original(self, request)
+
+    monkeypatch.setattr(type(dialect), "suggest_string_concatenation", recording)
+    columns = tuple(StringColumn(dialect, name, table="t") for name in ("a", "b", "c"))
+
+    build(dialect, columns).to_sql()
+
+    assert [request.operand_count for request in requests] == [3]
