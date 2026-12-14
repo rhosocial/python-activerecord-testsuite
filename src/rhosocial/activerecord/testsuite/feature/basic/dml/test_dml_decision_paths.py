@@ -136,10 +136,10 @@ class TestFollowUpTransaction:
         original = backend.transaction
 
         @contextmanager
-        def counting_transaction():
+        def counting_transaction(isolation_level=None):
             calls["enter"] += 1
             try:
-                with original():
+                with original(isolation_level=isolation_level):
                     yield
             finally:
                 calls["exit"] += 1
@@ -164,9 +164,9 @@ class TestFollowUpTransaction:
 
         calls = {"enter": 0}
 
-        def counting_transaction():
+        def counting_transaction(isolation_level=None):
             calls["enter"] += 1
-            return original()
+            return original(isolation_level=isolation_level)
 
         original = backend.transaction
         monkeypatch.setattr(backend, "transaction", counting_transaction)
@@ -395,7 +395,7 @@ class TestBatchLimitsContract:
         monkeypatch.setattr(
             type(bulk_user_class.backend().dialect),
             "suggest_batch_limits",
-            lambda self: BatchLimitsSuggestion(max_rows=2),
+            lambda self, request: BatchLimitsSuggestion(max_rows=2),
         )
         backend = bulk_user_class.backend()
         calls = []
@@ -417,7 +417,7 @@ class TestBatchLimitsContract:
         monkeypatch.setattr(
             type(bulk_user_class.backend().dialect),
             "suggest_batch_limits",
-            lambda self: BatchLimitsSuggestion(max_rows=2),
+            lambda self, request: BatchLimitsSuggestion(max_rows=2),
         )
         records = [bulk_user_class(name=f"del-{index}") for index in range(5)]
         for record in records:
