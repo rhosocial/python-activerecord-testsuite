@@ -17,7 +17,10 @@ asserts the implications every dialect must respect:
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import pytest
+from rhosocial.activerecord.backend.suggestion import resolve_isolation_levels
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLOperation,
     DMLReturningRequest,
@@ -25,15 +28,26 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     FollowUpKeySource,
     FollowUpLock,
     FollowUpTiming,
+    IsolationLevelsRequest,
+    IsolationLevelsSuggestion,
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    follow_up_read,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
+)
+from rhosocial.activerecord.backend.transaction import IsolationLevel
+from rhosocial.activerecord.base.bulk_operations import caller_key_supplied
+from rhosocial.activerecord.base.dml_follow_up import (
+    DMLFollowUpMixin,
+    follow_up_isolation_level,
 )
 
 pytestmark = [
@@ -244,3 +258,75 @@ def test_update_and_delete_may_reuse_the_write_predicate(dml_dialect, operation)
         FollowUpKeySource.PRIMARY_KEY,
         FollowUpKeySource.WRITE_PREDICATE,
     )
+
+
+_DEFAULT_ISOLATION_REQUEST = IsolationLevelsRequest()
+
+
+class _IsolationDialect:
+    """A dialect with two levels, enough to exercise the AR policy."""
+
+    def suggest_isolation_levels(
+        self, request: IsolationLevelsRequest = _DEFAULT_ISOLATION_REQUEST
+    ) -> IsolationLevelsSuggestion:
+        levels = (IsolationLevel.READ_COMMITTED, IsolationLevel.SERIALIZABLE)
+        chosen = request.preferred if request.preferred in levels else None
+        return IsolationLevelsSuggestion(
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.VALUED if chosen is not None else SuggestionValueState.ABSENT,
+            levels,
+            level=chosen,
+            reason="" if chosen is not None else "the preferred level is not available",
+        )
+
+
+class _RecordingBackend:
+    """A backend that records the isolation level each transaction asks for."""
+
+    def __init__(self, dialect):
+        self.dialect = dialect
+        self.in_transaction = False
+        self.levels = []
+
+    def transaction(self, isolation_level=None):
+        self.levels.append(isolation_level)
+        return nullcontext()
+
+
+class _FollowUpModel(DMLFollowUpMixin):
+    def __init__(self, backend):
+        self._backend = backend
+
+    def backend(self):
+        return self._backend
+
+
+def test_ar_caller_key_requires_non_null_values():
+    assert caller_key_supplied(["id"], [[1]], ("id",)) is True
+    assert caller_key_supplied(["id"], [[None]], ("id",)) is False
+    assert caller_key_supplied(["id"], [[1], [None]], ("id",)) is False
+    assert caller_key_supplied(["other"], [[1]], ("id",)) is False
+
+
+def test_ar_follow_up_transaction_uses_the_isolation_suggestion():
+    backend = _RecordingBackend(_IsolationDialect())
+    plan = follow_up_read(FollowUpKeySource.PRIMARY_KEY)
+
+    with _FollowUpModel(backend)._follow_up_transaction(plan):
+        pass
+
+    assert backend.levels == [IsolationLevel.READ_COMMITTED]
+
+
+def test_ar_follow_up_isolation_never_names_an_unsupported_level(dml_dialect):
+    plan = follow_up_read(
+        FollowUpKeySource.WRITE_PREDICATE,
+        timing=FollowUpTiming.BEFORE_WRITE,
+        lock=FollowUpLock.ROW,
+    )
+    level = follow_up_isolation_level(dml_dialect, plan)
+    if level is None:
+        return
+    resolution = resolve_isolation_levels(dml_dialect, IsolationLevelsRequest())
+    assert resolution.implemented
+    assert level in resolution.answer.levels

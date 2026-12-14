@@ -7,12 +7,14 @@ and a reason, and a planned statement that exceeds a declared dimension is
 refused here rather than raising later at execution.
 """
 
+from types import SimpleNamespace
+
 from rhosocial.activerecord.backend.suggestion import (
     BatchLimitProperty,
-    BatchLimitStrategy,
     BatchLimitsRequest,
     BatchLimitsResolution,
     BatchLimitsSuggestion,
+    BatchLimitStrategy,
     BatchOperationKind,
     SuggestionAnswerStatus,
     SuggestionValueState,
@@ -21,6 +23,7 @@ from rhosocial.activerecord.backend.suggestion import (
 from rhosocial.activerecord.backend.suggestion.protocols import (
     BatchLimitsSuggestionSupport,
 )
+from rhosocial.activerecord.base.bulk_operations import _BatchSizingMixin
 
 from ..contracts import (
     assert_frozen_value,
@@ -166,3 +169,33 @@ def test_c8_the_arithmetic_is_pure(batch_limits_dialect):
     assert answer.default_batch_size(100) == answer.default_batch_size(100)
     if answer.state is SuggestionValueState.ABSENT:
         assert answer.max_rows is None
+
+
+_DEFAULT_BATCH_REQUEST = BatchLimitsRequest()
+
+
+class _RecordingBatchDialect:
+    """A dialect that records the request the AR batch path builds."""
+
+    def __init__(self):
+        self.requests = []
+
+    def suggest_batch_limits(
+        self, request: BatchLimitsRequest = _DEFAULT_BATCH_REQUEST
+    ) -> BatchLimitsSuggestion:
+        self.requests.append(request)
+        return BatchLimitsSuggestion(max_rows=10)
+
+
+def test_c9_the_ar_batch_path_states_the_operation():
+    dialect = _RecordingBatchDialect()
+
+    class _Model(_BatchSizingMixin):
+        @classmethod
+        def backend(cls):
+            return SimpleNamespace(dialect=dialect)
+
+    assert _Model._effective_batch_size(None, 3, BatchOperationKind.UPDATE) == 10
+    request = dialect.requests[-1]
+    assert request.operation is BatchOperationKind.UPDATE
+    assert request.parameters_per_row == 3
