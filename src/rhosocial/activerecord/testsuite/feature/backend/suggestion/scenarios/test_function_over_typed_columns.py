@@ -17,8 +17,10 @@ pytestmark = [
 
 def test_the_concat_spelling_is_what_the_catalogue_claims(dialect):
     """A function answer must name a function the catalogue lists."""
-    suggestion = dialect.suggest_concatenation_function()
-    if suggestion.function is None:
+    from rhosocial.activerecord.backend.suggestion import ConcatenationMechanism
+
+    suggestion = dialect.suggest_string_concatenation()
+    if suggestion.mechanism is not ConcatenationMechanism.FUNCTION:
         return  # the dialect uses the || operator; no catalogue entry is implied
 
     catalogue = dialect.suggest_functions().functions

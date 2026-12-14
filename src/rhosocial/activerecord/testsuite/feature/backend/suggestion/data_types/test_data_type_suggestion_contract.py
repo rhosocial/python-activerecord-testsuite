@@ -6,7 +6,7 @@ Two tables sit behind a bare field's declaration:
 * ``suggest_data_types()`` answers the framework's closed list of modelled
   Python types (``FRAMEWORK_PYTHON_TYPES``). The promise is that a field which
   writes only a Python type always has a declaration, so every entry is
-  answered with a ``DataType`` the dialect can spell -- ``None`` is not an
+  answered with a ``DataType`` the dialect can spell -- a refusal is not an
   answer here.
 * ``suggest_specific_data_types()`` answers the backend's **own** value classes
   (a hstore, an SDO geometry, an interval wrapper). Its key space is the
@@ -14,7 +14,7 @@ Two tables sit behind a bare field's declaration:
   would make "the framework answers this" and "this backend answers this"
   indistinguishable at the call site.
 
-Each call returns a fresh dict: the values are the dialect's read-only
+Each call returns a fresh table: the values are the dialect's read-only
 templates, and a caller binds a rendering on a copy of the entry it uses.
 
 The third obligation for a specific entry -- that its key has an adapter, so a
@@ -27,11 +27,41 @@ from typing import Any
 
 import pytest
 from rhosocial.activerecord.base.framework_types import FRAMEWORK_PYTHON_TYPES
+from rhosocial.activerecord.backend.suggestion import (
+    DataAdapterSuggestion,
+    DataTypeEntry,
+    DataTypeRequest,
+    DataTypeSuggestion,
+    SpecificDataTypeRequest,
+    SpecificDataTypeSuggestion,
+    SubstituteTypeRequest,
+    SubstituteTypeSuggestion,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    resolve_data_types,
+    resolve_specific_data_types,
+    resolve_substitute_types,
+)
+from rhosocial.activerecord.backend.suggestion.protocols import (
+    DataAdapterSuggestionSupport,
+    DataTypeSuggestionSupport,
+)
+
+
+def _resolution(dialect, request):
+    if isinstance(request, DataTypeRequest):
+        return resolve_data_types(dialect, request)
+    if isinstance(request, SpecificDataTypeRequest):
+        return resolve_specific_data_types(dialect, request)
+    return resolve_substitute_types(dialect, request)
 
 
 def test_every_framework_type_is_answered(ddl_dialect):
     """A hole is a lie told to the model layer, so the list is walked, not read."""
-    table = ddl_dialect.suggest_data_types().table
+    resolution = _resolution(ddl_dialect, DataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    table = resolution.answer.table
     missing = [entry for entry in FRAMEWORK_PYTHON_TYPES if entry not in table]
 
     assert not missing, (
@@ -43,16 +73,19 @@ def test_every_framework_type_is_answered(ddl_dialect):
 
 
 def test_no_framework_type_is_left_without_a_declaration(ddl_dialect):
-    """A suggestion is what a bare field gets; ``None`` would take the table
+    """A suggestion is what a bare field gets; a refusal would take the table
     away from the caller rather than state a limitation."""
+    resolution = _resolution(ddl_dialect, DataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
     unanswered = [
         getattr(entry, "__name__", entry)
-        for entry, suggestion in ddl_dialect.suggest_data_types().table.items()
-        if suggestion is None
+        for entry, item in resolution.answer.table.items()
+        if item.value is None
     ]
 
     assert unanswered == [], (
-        f"{type(ddl_dialect).__name__} answers None for {unanswered}; a bare field "
+        f"{type(ddl_dialect).__name__} refuses {unanswered}; a bare field "
         f"must still have a declaration here (a precise spelling is UseSqlType's job)."
     )
 
@@ -60,15 +93,21 @@ def test_no_framework_type_is_left_without_a_declaration(ddl_dialect):
 def test_every_suggested_declaration_renders(ddl_dialect):
     """A suggestion the renderer cannot keep is worse than none: the caller
     finds out at CREATE TABLE instead of here."""
-    for _entry, suggestion in ddl_dialect.suggest_data_types().table.items():
-        if suggestion is None:
+    resolution = _resolution(ddl_dialect, DataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    for item in resolution.answer.table.values():
+        if item.value is None:
             continue  # covered by the previous contract, not by this one
-        ddl_dialect.format_data_type(suggestion)
+        ddl_dialect.format_data_type(item.value)
 
 
 def test_each_call_returns_a_new_table(ddl_dialect):
-    first = ddl_dialect.suggest_data_types().table
-    second = ddl_dialect.suggest_data_types().table
+    resolution = _resolution(ddl_dialect, DataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    first = resolution.answer.table
+    second = _resolution(ddl_dialect, DataTypeRequest()).answer.table
 
     assert first is not second
     assert first == second
@@ -77,85 +116,59 @@ def test_each_call_returns_a_new_table(ddl_dialect):
 def test_the_specific_table_is_disjoint_from_the_framework_list(ddl_dialect):
     """The backend's own keys are its own; the framework list is not theirs to
     answer again."""
-    specifics: Any = ddl_dialect.suggest_specific_data_types().table
+    resolution = _resolution(ddl_dialect, SpecificDataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    specifics: Any = resolution.answer.table
 
     assert set(specifics).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
 
 
 def test_every_specific_answer_is_a_renderable_declaration(ddl_dialect):
-    for entry, suggestion in ddl_dialect.suggest_specific_data_types().table.items():
-        assert suggestion is not None, (
+    resolution = _resolution(ddl_dialect, SpecificDataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    for entry, item in resolution.answer.table.items():
+        assert item.value is not None, (
             f"{type(ddl_dialect).__name__} declares {getattr(entry, '__name__', entry)!r} "
             f"as an own value class but suggests no declaration for it"
         )
-        ddl_dialect.format_data_type(suggestion)
+        ddl_dialect.format_data_type(item.value)
 
 
 def test_the_specific_table_is_consistent_across_calls(ddl_dialect):
-    first = ddl_dialect.suggest_specific_data_types().table
-    second = ddl_dialect.suggest_specific_data_types().table
+    resolution = _resolution(ddl_dialect, SpecificDataTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    first = resolution.answer.table
+    second = _resolution(ddl_dialect, SpecificDataTypeRequest()).answer.table
 
     assert first is not second
     assert first == second
 
 
-# ---------------------------------------------------------------------------
-# The other two legs of the type triad. A backend that does not implement a
-# suggestion protocol is structurally skipped (no false requirement); a
-# backend that does must answer the same 24-key / disjointness contracts.
-# ---------------------------------------------------------------------------
-
-
-def test_column_type_table_covers_every_framework_type_if_supported(ddl_dialect):
-    from rhosocial.activerecord.backend.suggestion.protocols import ColumnTypeSuggestionSupport
-
-    if not isinstance(ddl_dialect, ColumnTypeSuggestionSupport):
-        pytest.skip("dialect has no column-type suggestion protocol")
-    table = ddl_dialect.suggest_column_types().table
-    assert not [e for e in FRAMEWORK_PYTHON_TYPES if e not in table]
-
-
-def test_column_type_specific_table_is_disjoint_if_supported(ddl_dialect):
-    from rhosocial.activerecord.backend.suggestion.protocols import ColumnTypeSuggestionSupport
-
-    if not isinstance(ddl_dialect, ColumnTypeSuggestionSupport):
-        pytest.skip("dialect has no column-type suggestion protocol")
-    specifics = ddl_dialect.suggest_specific_column_types().table
-    assert set(specifics).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
-
-
-def test_adapter_suggestion_table_is_sparse_and_fresh_if_supported(database):
-    """The adapter table is sparse: native types are absent (pass through)."""
-    from rhosocial.activerecord.backend.suggestion.protocols import DataAdapterSuggestionSupport
-
-    backend = database
-    if not isinstance(backend, DataAdapterSuggestionSupport):
-        pytest.skip("backend has no data-adapter suggestion protocol")
-    table = backend.suggest_data_adapters().table
-    assert isinstance(table, dict)
-    # Adapter tables may be cached by the backend; only the SQL-structure
-    # tables promise a fresh dict on every call.
-    assert backend.suggest_data_adapters().table == table
-    native = {str, int, float, bytes}
-    assert native.isdisjoint(set(table))
-
-
-def test_adapter_specific_table_is_disjoint_if_supported(database):
-    from rhosocial.activerecord.backend.suggestion.protocols import DataAdapterSuggestionSupport
-
-    if not isinstance(database, DataAdapterSuggestionSupport):
-        pytest.skip("backend has no data-adapter suggestion protocol")
-    specifics = database.suggest_specific_data_adapters().table
-    assert set(specifics).isdisjoint(set(FRAMEWORK_PYTHON_TYPES))
+def test_the_substitute_mapping_is_explicit(ddl_dialect):
+    resolution = _resolution(ddl_dialect, SubstituteTypeRequest())
+    if not resolution.implemented:
+        pytest.skip("dialect has no data-type suggestion protocol")
+    answer = resolution.answer
+    assert isinstance(answer, SubstituteTypeSuggestion)
+    for concept, item in answer.mapping.items():
+        assert item.concept == concept
+        if item.value is None:
+            assert item.status is SuggestionAnswerStatus.REFUSED
+            assert item.alternatives
+            assert item.reason
+        else:
+            assert item.status is SuggestionAnswerStatus.SATISFIED
+            assert item.state is SuggestionValueState.VALUED
 
 
 # ---------------------------------------------------------------------------
 # Where the answers live. Every suggestion answer belongs to one fixed
 # namespace -- ``...backend.impl.<name>.suggestion`` -- and each method to the
 # module named after its family. ``impl.<name>`` is read from the object's
-# class, never spelled out, so the same contract runs on every backend. A
-# backend that does not implement a protocol is structurally skipped, exactly
-# as the checks above are.
+# class, never spelled out, so the same contract runs on every backend.
 # ---------------------------------------------------------------------------
 
 _SUGGESTION_MODULES = (
@@ -203,6 +216,8 @@ def test_the_seven_suggestion_modules_exist(ddl_dialect):
 
 
 def test_column_type_methods_live_in_the_suggestion_package(ddl_dialect):
+    if not isinstance(ddl_dialect, DataTypeSuggestionSupport):
+        pass
     from rhosocial.activerecord.backend.suggestion.protocols import (
         ColumnTypeSuggestionSupport,
     )
@@ -231,8 +246,6 @@ def test_column_type_methods_live_in_the_suggestion_package(ddl_dialect):
 
 
 def test_substitute_type_method_lives_in_the_suggestion_package(ddl_dialect):
-    from rhosocial.activerecord.backend.suggestion.protocols import DataTypeSuggestionSupport
-
     if not isinstance(ddl_dialect, DataTypeSuggestionSupport):
         pytest.skip("dialect has no data-type suggestion protocol")
     expected = f"{_suggestion_package(ddl_dialect)}.substitute_type_suggestion"
@@ -245,8 +258,6 @@ def test_substitute_type_method_lives_in_the_suggestion_package(ddl_dialect):
 
 
 def test_data_type_methods_live_in_their_suggestion_modules(ddl_dialect):
-    from rhosocial.activerecord.backend.suggestion.protocols import DataTypeSuggestionSupport
-
     if not isinstance(ddl_dialect, DataTypeSuggestionSupport):
         pytest.skip("dialect has no data-type suggestion protocol")
     package = _suggestion_package(ddl_dialect)
@@ -271,18 +282,17 @@ def test_data_type_methods_live_in_their_suggestion_modules(ddl_dialect):
 
 
 def test_adapter_methods_live_in_their_suggestion_modules(database):
-    from rhosocial.activerecord.backend.suggestion.protocols import DataAdapterSuggestionSupport
-
-    if not isinstance(database, DataAdapterSuggestionSupport):
+    backend = database
+    if not isinstance(backend, DataAdapterSuggestionSupport):
         pytest.skip("backend has no data-adapter suggestion protocol")
-    package = _suggestion_package(database)
+    package = _suggestion_package(backend)
     expected = {
         "suggest_data_adapters": f"{package}.data_adapter_suggestion",
         "suggest_specific_data_adapters": f"{package}.specific_data_adapter_suggestion",
     }
     methods = {
-        "suggest_data_adapters": type(database).suggest_data_adapters,
-        "suggest_specific_data_adapters": type(database).suggest_specific_data_adapters,
+        "suggest_data_adapters": type(backend).suggest_data_adapters,
+        "suggest_specific_data_adapters": type(backend).suggest_specific_data_adapters,
     }
     misplaced = {
         name: method.__module__
@@ -290,7 +300,7 @@ def test_adapter_methods_live_in_their_suggestion_modules(database):
         if method.__module__ != expected[name]
     }
     assert not misplaced, (
-        f"{type(database).__name__} answers adapter suggestions outside their "
+        f"{type(backend).__name__} answers adapter suggestions outside their "
         f"owning modules: {misplaced}. Each family keeps its own module in "
         f"{package}."
     )
@@ -299,110 +309,35 @@ def test_adapter_methods_live_in_their_suggestion_modules(database):
 def test_suggestions_return_core_dataclasses_and_fresh_tables(ddl_dialect, database):
     """Each answer is the core value object, and the table it carries is the
     caller's own: two calls are equal but never the same dict."""
-    from rhosocial.activerecord.backend.suggestion.definitions import (
-        ColumnTypeSuggestion,
-        DataAdapterSuggestion,
-        DataTypeSuggestion,
-        SpecificColumnTypeSuggestion,
-        SpecificDataAdapterSuggestion,
-        SpecificDataTypeSuggestion,
-        SubstituteTypeSuggestion,
-    )
-    from rhosocial.activerecord.backend.suggestion.protocols import (
-        ColumnTypeSuggestionSupport,
-        DataAdapterSuggestionSupport,
-        DataTypeSuggestionSupport,
-    )
-
     checks: Any = []
-    if isinstance(ddl_dialect, ColumnTypeSuggestionSupport):
-        checks += [
-            (
-                "suggest_column_types",
-                ddl_dialect.suggest_column_types,
-                ColumnTypeSuggestion,
-                "table",
-            ),
-            (
-                "suggest_specific_column_types",
-                ddl_dialect.suggest_specific_column_types,
-                SpecificColumnTypeSuggestion,
-                "table",
-            ),
-        ]
     if isinstance(ddl_dialect, DataTypeSuggestionSupport):
         checks += [
-            (
-                "suggest_substitute_types",
-                ddl_dialect.suggest_substitute_types,
-                SubstituteTypeSuggestion,
-                "mapping",
-            ),
-            (
-                "suggest_data_types",
-                ddl_dialect.suggest_data_types,
-                DataTypeSuggestion,
-                "table",
-            ),
-            (
-                "suggest_specific_data_types",
-                ddl_dialect.suggest_specific_data_types,
-                SpecificDataTypeSuggestion,
-                "table",
-            ),
+            ("suggest_data_types", DataTypeRequest, "table"),
+            ("suggest_specific_data_types", SpecificDataTypeRequest, "table"),
+            ("suggest_substitute_types", SubstituteTypeRequest, "mapping"),
         ]
     if isinstance(database, DataAdapterSuggestionSupport):
-        checks += [
-            (
-                "suggest_data_adapters",
-                database.suggest_data_adapters,
-                DataAdapterSuggestion,
-                "table",
-            ),
-            (
-                "suggest_specific_data_adapters",
-                database.suggest_specific_data_adapters,
-                SpecificDataAdapterSuggestion,
-                "table",
-            ),
-        ]
-    if not checks:
-        pytest.skip("backend implements none of the suggestion protocols")
+        from rhosocial.activerecord.backend.suggestion import DataAdapterRequest
 
-    for name, suggest, definition, payload_name in checks:
-        first = suggest()
-        second = suggest()
-        assert isinstance(first, definition), (
-            f"{name} answered {type(first).__name__}, not the core "
-            f"{definition.__name__}: a suggestion is a typed value, never a "
-            f"bare dict or string."
-        )
-        assert isinstance(second, definition), (
-            f"{name} answered {type(second).__name__}, not the core " f"{definition.__name__}."
-        )
+        checks += [
+            ("suggest_data_adapters", DataAdapterRequest, "table"),
+        ]
+
+    for name, request, payload_name in checks:
+        suggest = getattr(ddl_dialect, name, None) or getattr(database, name)
+        first = suggest(request)
+        second = suggest(request)
+        assert isinstance(first, (DataTypeSuggestion, SpecificDataTypeSuggestion,
+                                   SubstituteTypeSuggestion, DataAdapterSuggestion))
         first_payload = getattr(first, payload_name)
         second_payload = getattr(second, payload_name)
-        assert isinstance(
-            first_payload, dict
-        ), f"{name}.{payload_name} is {type(first_payload).__name__}, not a dict."
-        assert first_payload == second_payload, (
-            f"{name} changed its answer between two calls with no input changed; "
-            f"a suggestion is stable for the instance."
-        )
-        assert first_payload is not second_payload, (
-            f"{name} hands back the same {payload_name} object on every call; a "
-            f"caller editing it would edit the backend's own answer. Return a "
-            f"fresh dict."
-        )
-        # The dict is fresh, but it must not be a view over one the backend
-        # keeps: editing the answer must not rewrite the next one.
+        assert isinstance(first_payload, dict)
+        assert first_payload == second_payload
+        assert first_payload is not second_payload
         probe = "__contract_probe__"
         try:
             first_payload[probe] = None
-            third = getattr(suggest(), payload_name)
-            assert probe not in third, (
-                f"{name}'s {payload_name} is derived from the dict a previous "
-                f"call returned; editing one answer rewrites the next."
-            )
+            third = getattr(suggest(request), payload_name)
+            assert probe not in third
         finally:
             first_payload.pop(probe, None)

@@ -12,6 +12,16 @@ only to adapt the dialect, so the version-gated capability probes answer.
 | `drop_table/` | DROP TABLE |
 | `alter_table/` | ALTER TABLE operations |
 | `data_types` | suggested data types and specific backend types |
+| `column_types/` | suggested column classes, keyed by Python type |
+| `data_adapters/` | value adapters, sparse by design |
+| `functions/` | the SQL-function catalogue |
+| `generated_key/` | generated-key mechanisms, options and sequence plans |
+| `string_concatenation/` | operator vs function concatenation |
+| `batch_limits/` | static statement-size dimensions |
+| `isolation_levels/` | transaction isolation levels |
+| `index_type/` | index access methods |
+| `change_points/` | migration change points: column reorder, index, constraint, partition scheme |
+| `table_options/` | CREATE TABLE layout, storage engine and text encoding |
 | `table_reshape/` | table reshape, swap and data-copy suggestions |
 | `dml_returning/` | DML returning mechanisms and read-back plans |
 | `explain_format/` | EXPLAIN output format: request facts, answer states, alternatives and property reports |
