@@ -12,12 +12,16 @@ fallback plus a reason.
 import pytest
 
 from rhosocial.activerecord.backend.suggestion import (
+    AlterModifyColumnRequest,
     AlterSuggestionBase,
     AlterTableOperation,
     ChangePointFallback,
+    FailurePolicy,
     SuggestionAnswerStatus,
     SuggestionValueState,
+    TableAdvisory,
     definitions,
+    dialect_transactional_ddl,
     resolve_alter_suggestion,
 )
 
@@ -89,6 +93,32 @@ def test_an_implemented_answer_reports_what_was_requested(dialect, operation):
     if not resolution.implemented:
         return
     assert resolution.answer.reports_cover(request.requested)
+
+
+@pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
+def test_a_valued_chain_never_promises_more_than_the_dialect_can_roll_back(dialect, operation):
+    resolution = resolve_alter_suggestion(dialect, _request(operation))
+    if not resolution.implemented:
+        return
+    answer = resolution.answer
+    if answer.state is not SuggestionValueState.VALUED:
+        return
+    if not dialect_transactional_ddl(dialect):
+        assert answer.failure_policy is not FailurePolicy.ATOMIC
+        if len(answer.steps) > 1:
+            assert TableAdvisory.NON_TRANSACTIONAL_CHAIN in answer.advisories
+
+
+def test_a_modify_that_needs_a_backfill_is_reported_incomplete(dialect):
+    request = AlterModifyColumnRequest(name="amount", needs_backfill=True)
+    resolution = resolve_alter_suggestion(dialect, request)
+    if not resolution.implemented:
+        return
+    answer = resolution.answer
+    if answer.state is not SuggestionValueState.VALUED:
+        return
+    assert answer.requires_data
+    assert not answer.is_complete
 
 
 @pytest.mark.parametrize("operation", _OPERATIONS, ids=lambda op: op.value)
