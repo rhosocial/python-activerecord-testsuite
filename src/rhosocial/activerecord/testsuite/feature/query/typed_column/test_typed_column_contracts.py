@@ -82,7 +82,7 @@ def _class_or_skip(dialect, annotation, column_name):
         f"for {annotation!r}; every common entry must be answered (see "
         f"test_protocol_guarantees.py)."
     )
-    if table[annotation] is None:
+    if table[annotation].value is None:
         pytest.skip(f"{type(dialect).__name__} reports no column class for {annotation!r}")
     return build_column(dialect, column_name, annotation)
 
@@ -192,7 +192,7 @@ def test_inference_matches_this_backends_own_table(dialect, annotation):
         f"test_protocol_guarantees.py)."
     )
 
-    expected = table[annotation]
+    expected = table[annotation].value
     if expected is None:
         pytest.skip(f"{type(dialect).__name__} reports no column class for {annotation!r}")
 

@@ -39,6 +39,7 @@ from rhosocial.activerecord.backend.expression import (
     ColumnBase,
 )
 from rhosocial.activerecord.backend.suggestion.definitions import (  # noqa: E402
+    ColumnTypeEntry,
     ColumnTypeSuggestion,
     SpecificColumnTypeSuggestion,
 )
@@ -95,17 +96,17 @@ def test_an_omitted_entry_fails_at_selection_rather_than_defaulting():
     completeness contract above checks for *key presence* rather than for
     resolvability.
     """
-    table = {entry: Column for entry in COMMON_TYPES}
+    table = {entry: ColumnTypeEntry.valued(Column) for entry in COMMON_TYPES}
     table.pop(str)
 
     class _WithHole:
         NAME = "with_hole"
 
         def suggest_column_types(self):
-            return ColumnTypeSuggestion(table=dict(table))
+            return ColumnTypeSuggestion.from_table(dict(table))
 
         def suggest_specific_column_types(self):
-            return SpecificColumnTypeSuggestion(table={})
+            return SpecificColumnTypeSuggestion.from_table({})
 
     with pytest.raises(ColumnTypeResolutionError) as err:
         resolve_column_class(_WithHole(), str)
@@ -133,9 +134,10 @@ def test_the_answer_for_each_entry_is_a_class_or_none(dialect):
     """
     table = dialect.suggest_column_types().table
     malformed = [
-        (_name(entry), value)
-        for entry, value in table.items()
-        if value is not None and not (isinstance(value, type) and issubclass(value, ColumnBase))
+        (_name(entry), item.value)
+        for entry, item in table.items()
+        if item.value is not None
+        and not (isinstance(item.value, type) and issubclass(item.value, ColumnBase))
     ]
 
     assert not malformed, (
@@ -154,12 +156,12 @@ def test_every_answered_class_is_constructible(dialect):
     about the annotation, which is the outcome the narrow column classes were
     introduced to remove.
     """
-    for entry, value in dialect.suggest_column_types().table.items():
-        if value is None:
+    for entry, item in dialect.suggest_column_types().table.items():
+        if item.value is None:
             continue
-        column = value(dialect, "c")
+        column = item.value(dialect, "c")
         assert isinstance(column, ColumnBase), (
-            f"{type(dialect).__name__} answers {value!r} for {_name(entry)}, "
+            f"{type(dialect).__name__} answers {item.value!r} for {_name(entry)}, "
             f"which does not build a column"
         )
 
@@ -179,9 +181,9 @@ def test_every_specific_answer_is_a_column_class(dialect):
     ``ColumnBase`` subclass would be read as a column class and fail later.
     """
     specific = dialect.suggest_specific_column_types().table
-    for entry, value in specific.items():
-        assert isinstance(value, type) and issubclass(value, ColumnBase), (
-            f"{type(dialect).__name__} answers {value!r} in its specific table for "
+    for entry, item in specific.items():
+        assert isinstance(item.value, type) and issubclass(item.value, ColumnBase), (
+            f"{type(dialect).__name__} answers {item.value!r} in its specific table for "
             f"{_name(entry)}, which is not a column class"
         )
 
@@ -203,13 +205,13 @@ def test_the_specific_table_does_not_shadow_the_common_entries(dialect):
 
 def test_every_specific_class_is_constructible(dialect):
     """Every specific answer builds a column that renders, like the common ones."""
-    for entry, value in dialect.suggest_specific_column_types().table.items():
-        column = value(dialect, "c")
+    for entry, item in dialect.suggest_specific_column_types().table.items():
+        column = item.value(dialect, "c")
         assert isinstance(column, ColumnBase), (
-            f"{type(dialect).__name__} answers {value!r} in its specific table for "
+            f"{type(dialect).__name__} answers {item.value!r} in its specific table for "
             f"{_name(entry)}, which does not build a column"
         )
-        assert column.to_sql(), f"{value!r} renders nothing for {_name(entry)}"
+        assert column.to_sql(), f"{item.value!r} renders nothing for {_name(entry)}"
 
 
 def test_the_specific_table_is_a_copy(dialect):
@@ -261,9 +263,9 @@ def test_no_value_family_label_remains(dialect):
     a reviewed change rather than a quiet readdition.
     """
     any_class = next(
-        value
-        for value in dialect.suggest_column_types().table.values()
-        if isinstance(value, type) and issubclass(value, ColumnBase)
+        item.value
+        for item in dialect.suggest_column_types().table.values()
+        if isinstance(item.value, type) and issubclass(item.value, ColumnBase)
     )
     assert not hasattr(any_class(dialect, "c"), "value_type")
 
@@ -318,11 +320,13 @@ def test_the_escape_hatch_reaches_past_a_none_answer(dialect):
 
         def suggest_column_types(self):
             table = dict(dialect.suggest_column_types().table)
-            table[dict] = None
-            return ColumnTypeSuggestion(table=table)
+            table[dict] = ColumnTypeEntry.absent()
+            return ColumnTypeSuggestion.from_table(table)
 
         def suggest_specific_column_types(self):
-            return SpecificColumnTypeSuggestion(table=dialect.suggest_specific_column_types().table)
+            return SpecificColumnTypeSuggestion.from_table(
+                dialect.suggest_specific_column_types().table
+            )
 
     with pytest.raises(ColumnTypeResolutionError):
         resolve_column_class(_RefusingDict(), dict)
@@ -354,7 +358,8 @@ def test_length_renders_one_plain_function_call(dialect):
     comparison and would change the answer.
     """
     table = dialect.suggest_column_types().table
-    column_class = table.get(str)
+    entry = table.get(str)
+    column_class = entry.value if entry is not None else None
     if not (isinstance(column_class, type) and issubclass(column_class, ColumnBase)):
         pytest.skip(f"{type(dialect).__name__} does not answer a class for str")
     column = column_class(dialect, "s")

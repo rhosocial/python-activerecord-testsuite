@@ -77,7 +77,8 @@ def _skip_without_column_class(dialect, annotation):
     contract about the core operation surface must not turn it into a failure
     on the backends that refuse.
     """
-    if dialect.suggest_column_types().table.get(annotation) is None:
+    entry = dialect.suggest_column_types().table.get(annotation)
+    if entry is None or entry.value is None:
         pytest.skip(f"this backend answers no column class for {annotation!r}")
 
 

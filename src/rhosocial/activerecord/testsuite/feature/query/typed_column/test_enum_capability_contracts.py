@@ -46,6 +46,12 @@ def _suggested(dialect) -> dict:
     return dialect.suggest_substitute_types().mapping or {}
 
 
+def _substitute(dialect, concept):
+    """The class suggested for *concept*, or None when nothing is suggested."""
+    entry = _suggested(dialect).get(concept)
+    return None if entry is None else entry.value
+
+
 def test_supported_and_suggested_are_disjoint(dialect):
     """A name in both is one of the two being a lie."""
     overlap = sorted(_renderable(dialect) & set(_suggested(dialect)))
@@ -78,7 +84,7 @@ def test_a_suggested_substitute_is_renderable_here(dialect):
     render: swapping one for the other failed identically and the caller was
     sent round in circles with what looked like advice.
     """
-    substitute = _suggested(dialect).get("enum")
+    substitute = _substitute(dialect, "enum")
     if substitute is None:
         pytest.skip(f"{dialect.name} suggests nothing for enum")
     assert substitute is not EnumType, (
@@ -96,7 +102,7 @@ def test_a_substitute_is_dispatchable_here(dialect):
     MySQL's needs its values. Neither is a defect; what has to hold is that
     the class dispatches to something this dialect implements.
     """
-    substitute = _suggested(dialect).get("enum")
+    substitute = _substitute(dialect, "enum")
     if substitute is None:
         pytest.skip(f"{dialect.name} suggests nothing for enum")
     dispatch = getattr(dialect, f"format_data_type_{substitute.name}", None)
@@ -109,7 +115,7 @@ def test_a_substitute_is_dispatchable_here(dialect):
 
 def test_refusing_an_enum_names_the_substitute(dialect):
     """The message is the only place the answer reaches a caller."""
-    substitute = _suggested(dialect).get("enum")
+    substitute = _substitute(dialect, "enum")
     if substitute is None or "enum" in _renderable(dialect):
         pytest.skip(f"{dialect.name} does not refuse the generic enum type")
     with pytest.raises(TypeError) as excinfo:

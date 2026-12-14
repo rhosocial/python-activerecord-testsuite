@@ -10,7 +10,10 @@ The classes under test are the ones already declared by ``types_models``,
 inspected. A pass means the model-declaration -> dialect-answer -> operation
 route is intact, not that a particular backend class was hard-coded.
 """
-from rhosocial.activerecord.backend.suggestion.definitions import ColumnTypeSuggestion  # noqa: E402
+from rhosocial.activerecord.backend.suggestion.definitions import (  # noqa: E402
+    ColumnTypeEntry,
+    ColumnTypeSuggestion,
+)
 
 
 import operator
@@ -39,7 +42,7 @@ class _FakeDialect:
         self._table = table
 
     def suggest_column_types(self):
-        return ColumnTypeSuggestion(table=self._table)
+        return ColumnTypeSuggestion.from_table(self._table)
 
 
 class TestExpressions:
@@ -52,7 +55,7 @@ class TestExpressions:
         """X1: the class is the dialect's answer, not a hard-coded constant."""
         table = dialect.suggest_column_types().table
         assert key in table, "{} 漏答 {}（键 {!r}）".format(dialect.name, family, key)
-        expected = table[key]
+        expected = table[key].value
         model = next(item for item in expression_models if item.__name__ == model_name)
         if expected is None:
             # E-2: the value can be stored but no operation class exists, so the
@@ -128,7 +131,7 @@ class TestExpressions:
     def test_x6_none_answer_skips_and_names_the_family(self):
         """X6: a present-but-None answer skips with the dialect and family named."""
         with pytest.raises(pytest.skip.Exception) as caught:
-            column_class_for(_FakeDialect({int: None}), int, "integer")
+            column_class_for(_FakeDialect({int: ColumnTypeEntry.absent()}), int, "integer")
         reason = str(caught.value)
         assert "FakeDialect" in reason
         assert "integer" in reason

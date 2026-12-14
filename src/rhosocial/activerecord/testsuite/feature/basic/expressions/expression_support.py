@@ -80,7 +80,7 @@ def column_class_for(dialect, key, family):
                 getattr(dialect, "name", type(dialect).__name__), family, key
             )
         )
-    column_class = table[key]
+    column_class = table[key].value
     if column_class is None:
         pytest.skip(
             "{} 对 {} 没有运算类".format(getattr(dialect, "name", type(dialect).__name__), family)
