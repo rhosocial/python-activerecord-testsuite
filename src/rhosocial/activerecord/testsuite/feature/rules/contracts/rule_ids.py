@@ -446,6 +446,19 @@ RULES: Tuple[Rule, ...] = (
         "enforced",
         ("contracts/source.py::test_no_dynamic_constructs",),
     ),
+    Rule(
+        "SRC-08",
+        "Inside a formatter no branch is decided by the shape of a spelling: "
+        "prefix, suffix, split, partition, search and substring tests are "
+        "absent from every format_* and _format_* method, nested helpers "
+        "included, because a name is not an identity and a rename must not "
+        "change rendering. Equality, membership in a set of exact values, "
+        "case normalisation and tidy-up stripping are allowed -- the value "
+        "object decides.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/formatter_purity.py",),
+    ),
     # -- reporting ----------------------------------------------------------
     Rule(
         "RPT-01",
