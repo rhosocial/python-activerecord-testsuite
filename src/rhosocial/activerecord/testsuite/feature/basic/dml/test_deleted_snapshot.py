@@ -24,7 +24,7 @@ from rhosocial.activerecord.backend.suggestion import (
     ReturningScope,
 )
 from rhosocial.activerecord.base import DeletedRecordSnapshot
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 from ..fixtures.user_models import GeneratedSnapshotUser
 
@@ -234,7 +234,7 @@ class TestGeneratedColumnSnapshot:
         drop = None
         try:
             try:
-                deriver = _TableDeriver(GeneratedSnapshotUser, backend.dialect)
+                deriver = TableDeriver(GeneratedSnapshotUser, backend.dialect)
                 create = deriver.create_statement()
                 drop = deriver.drop_statement()
                 backend.execute(*create.to_sql(), options=DDL)

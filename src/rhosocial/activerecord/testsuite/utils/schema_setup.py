@@ -23,7 +23,7 @@ from typing import Callable, Iterable, Optional
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.expression import CreateTableOptions
 from rhosocial.activerecord.backend.expression.statements import TruncateStatement
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 __all__ = [
     "adapt_model_fixtures",
@@ -85,7 +85,7 @@ class _ModelFixture:
     """
 
     def __init__(self, dialect, fixture) -> None:
-        deriver = _TableDeriver(fixture.source, dialect)
+        deriver = TableDeriver(fixture.source, dialect)
         self.create_table = deriver.create_statement()
         self.drop_table = deriver.drop_statement()
         self.create_indexes = tuple(deriver.create_index_statements())

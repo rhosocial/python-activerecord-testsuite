@@ -8,7 +8,7 @@ the awaited save/read calls.
 
 import pytest
 from rhosocial.activerecord.base import UseAdapter, UseColumn, UseColumnType
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -75,9 +75,9 @@ class TestAsyncTypeAdapterVariants:
         """Renaming and adapting do not change the derived DDL (P2)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = _TableDeriver(async_adapter_row_class, dialect).create_statement().to_sql()
+        bare_ddl = TableDeriver(async_adapter_row_class, dialect).create_statement().to_sql()
         annotated_ddl = (
-            _TableDeriver(async_adapter_row_annotated_class, dialect).create_statement().to_sql()
+            TableDeriver(async_adapter_row_annotated_class, dialect).create_statement().to_sql()
         )
         assert bare_ddl == annotated_ddl
 
@@ -85,11 +85,11 @@ class TestAsyncTypeAdapterVariants:
         """A one-sided sync/async drift must fail (P4)."""
         dialect = database.dialect
         _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert _TableDeriver(AdapterRow, dialect).create_statement().to_sql() == (
-            _TableDeriver(AsyncAdapterRow, dialect).create_statement().to_sql()
+        assert TableDeriver(AdapterRow, dialect).create_statement().to_sql() == (
+            TableDeriver(AsyncAdapterRow, dialect).create_statement().to_sql()
         )
-        assert _TableDeriver(AdapterRowAnnotated, dialect).create_statement().to_sql() == (
-            _TableDeriver(AsyncAdapterRowAnnotated, dialect).create_statement().to_sql()
+        assert TableDeriver(AdapterRowAnnotated, dialect).create_statement().to_sql() == (
+            TableDeriver(AsyncAdapterRowAnnotated, dialect).create_statement().to_sql()
         )
 
     async def test_both_variants_round_trip_values(

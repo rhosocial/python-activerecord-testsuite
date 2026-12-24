@@ -23,7 +23,7 @@ from rhosocial.activerecord.backend.expression.types import (
 )
 from rhosocial.activerecord.backend.expression.types import TextType as Text
 from rhosocial.activerecord.backend.expression.types import VarCharType
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
@@ -129,6 +129,6 @@ class NeutralTypesFixture:
 
     def __init__(self, dialect):
         self.dialect = dialect
-        deriver = _TableDeriver(self.model, dialect)
+        deriver = TableDeriver(self.model, dialect)
         self.create_table = deriver.create_statement()
         self.drop_table = deriver.drop_statement()

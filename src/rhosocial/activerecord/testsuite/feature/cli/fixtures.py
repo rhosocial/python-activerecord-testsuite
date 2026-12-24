@@ -13,7 +13,7 @@ except ImportError:  # pragma: no cover - only on 3.8
 from rhosocial.activerecord.backend.expression.types import IntegerType, VarCharType
 from rhosocial.activerecord.backend.migration import MigrationDirection, migration
 from rhosocial.activerecord.base import UseSqlType
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 from rhosocial.activerecord.field import ReadOnlyMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
@@ -96,60 +96,60 @@ class AsyncCLIMigrateProbeChild(IntegerPKMixin, AsyncActiveRecord):
 @migration(MIGRATE_PROBE_VERSION)
 def migrate_probe_create(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(_TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
+        ctx.apply(TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         ctx.apply(
-            _TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_CHILD_VERSION, dependencies=(MIGRATE_PROBE_VERSION,))
 def migrate_probe_child(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(_TableDeriver(CLIMigrateProbeChild, ctx.backend.dialect).create_statement())
+        ctx.apply(TableDeriver(CLIMigrateProbeChild, ctx.backend.dialect).create_statement())
     else:
         ctx.apply(
-            _TableDeriver(CLIMigrateProbeChild, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(CLIMigrateProbeChild, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_DUP_VERSION)
 def migrate_probe_dup_a(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(_TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
+        ctx.apply(TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         ctx.apply(
-            _TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_DUP_VERSION)
 def migrate_probe_dup_b(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(_TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
+        ctx.apply(TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         ctx.apply(
-            _TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_SYNC_ONLY_VERSION)
 def migrate_probe_sync_only(ctx):
     if ctx.direction == MigrationDirection.UP:
-        ctx.apply(_TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
+        ctx.apply(TableDeriver(CLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         ctx.apply(
-            _TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(CLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_PROBE_VERSION)
 async def async_migrate_probe_create(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(_TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).create_statement())
+        await ctx.apply(TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         await ctx.apply(
-            _TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
@@ -157,11 +157,11 @@ async def async_migrate_probe_create(ctx):
 async def async_migrate_probe_child(ctx):
     if ctx.direction == MigrationDirection.UP:
         await ctx.apply(
-            _TableDeriver(AsyncCLIMigrateProbeChild, ctx.backend.dialect).create_statement()
+            TableDeriver(AsyncCLIMigrateProbeChild, ctx.backend.dialect).create_statement()
         )
     else:
         await ctx.apply(
-            _TableDeriver(AsyncCLIMigrateProbeChild, ctx.backend.dialect).drop_statement(
+            TableDeriver(AsyncCLIMigrateProbeChild, ctx.backend.dialect).drop_statement(
                 if_exists=True
             )
         )
@@ -170,18 +170,18 @@ async def async_migrate_probe_child(ctx):
 @migration(MIGRATE_DUP_VERSION)
 async def async_migrate_probe_dup_a(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(_TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).create_statement())
+        await ctx.apply(TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         await ctx.apply(
-            _TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )
 
 
 @migration(MIGRATE_DUP_VERSION)
 async def async_migrate_probe_dup_b(ctx):
     if ctx.direction == MigrationDirection.UP:
-        await ctx.apply(_TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).create_statement())
+        await ctx.apply(TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).create_statement())
     else:
         await ctx.apply(
-            _TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
+            TableDeriver(AsyncCLIMigrateProbe, ctx.backend.dialect).drop_statement(if_exists=True)
         )

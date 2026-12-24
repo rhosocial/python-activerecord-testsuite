@@ -286,7 +286,7 @@ def test_adapt_model_fixtures_skips_projections_and_keeps_indexes(monkeypatch):
         def create_index_statements(self):
             return (index_stmt,)
 
-    monkeypatch.setattr(schema_setup, "_TableDeriver", _FakeDeriver)
+    monkeypatch.setattr(schema_setup, "TableDeriver", _FakeDeriver)
 
     dialect = CapabilityDialect(truncate=True)
     database = FakeDatabase(dialect)

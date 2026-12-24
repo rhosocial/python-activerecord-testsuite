@@ -11,7 +11,7 @@ from rhosocial.activerecord.testsuite.feature.backend.suggestion.conftest import
 import pytest
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.backend.suggestion.scenarios.fixtures.operations import (
     suggestion_fixtures,
@@ -51,11 +51,11 @@ DDL = ExecutionOptions(stmt_type=StatementType.DDL)
 def suggestion_schema(database):
     """Create the three scenario tables, then drop them."""
     create_statements = tuple(
-        _TableDeriver(fixture.source, database.dialect).create_statement()
+        TableDeriver(fixture.source, database.dialect).create_statement()
         for fixture in suggestion_fixtures()
     )
     drop_statements = tuple(
-        _TableDeriver(fixture.source, database.dialect).drop_statement()
+        TableDeriver(fixture.source, database.dialect).drop_statement()
         for fixture in suggestion_fixtures()
     )
     for statement in create_statements:

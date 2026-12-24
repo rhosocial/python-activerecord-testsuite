@@ -73,14 +73,14 @@
 | 有 DDL 声明的字段 | ≈2 | 只有 `DefaultTimestampMixin` 的 `created_at`/`updated_at` |
 | `basic/` 下私有模型 | 4 处 / ≈40 类 | 见 §3.1，模型定义散在测试目录里 |
 
-实跑 `_TableDeriver(User, SQLiteDialect()).create_statement()` 的直接结果：
+实跑 `TableDeriver(User, SQLiteDialect()).create_statement()` 的直接结果：
 `ValueError: users.id declares no SQL type` —— 66 个类里没有一个能派生自己的表。
 
 ### 1.1 已核实的机制事实（决定设计边界）
 
 | # | 事实 | 位置 |
 |---|---|---|
-| F1 | 注解 → DDL 已经可用：`UseSqlType` / `UseColumnAttributes(IdentityAttribute())` / `UseConstraint` / `UseIndex` / `UseComment` / `UseColumnType` / `UseColumn` / `UseAdapter`，派生入口 `_TableDeriver(source, dialect).create_statement()` | `python-activerecord/base/ddl.py`、`base/derivation.py` |
+| F1 | 注解 → DDL 已经可用：`UseSqlType` / `UseColumnAttributes(IdentityAttribute())` / `UseConstraint` / `UseIndex` / `UseComment` / `UseColumnType` / `UseColumn` / `UseAdapter`，派生入口 `TableDeriver(source, dialect).create_statement()` | `python-activerecord/base/ddl.py`、`base/derivation.py` |
 | F2 | 声明期不需要方言：`PromptRow` 同一份注解在 sqlite / mysql / postgres 分别派生出 `INTEGER PRIMARY KEY AUTOINCREMENT` / `INT PRIMARY KEY AUTO_INCREMENT` / `SERIAL` | 实跑，见 §1.2 |
 | F3 | **DDL 存储类型没有推断**：`column_data_type()` 只返回显式 `UseSqlType`，Python 类型不参与 | `base/ddl.py:892` |
 | F4 | **DML 列类有推断**：无 `UseColumnType` 时，方言按 Python 类型答 `suggested_column_types()` | `base/field_proxy.py:249`、`impl/sqlite/mixins/column_type.py` |
@@ -170,7 +170,7 @@ TIMESTAMP(6) 10:00:00.123456 -> 10:00:00.123456
 
 ```python
 for source in TABLE_SOURCES:
-    backend.execute(*_TableDeriver(source, backend.dialect).create_statement().to_sql(), options=DDL)
+    backend.execute(*TableDeriver(source, backend.dialect).create_statement().to_sql(), options=DDL)
 ```
 
 `Definition`、`auto_pk()`、`fixture_types.py` 的 `short_text`/`long_text`/`timestamp_type`
@@ -497,7 +497,7 @@ def seed(model, rows):                # DML：规范行 → 插入 → 返回实
 def reload(model, pk):                # DML：按主键读回
 ```
 
-`drop_schema` 用 `if_exists=False`（`_TableDeriver(...).drop_statement()` 的默认值）：
+`drop_schema` 用 `if_exists=False`（`TableDeriver(...).drop_statement()` 的默认值）：
 表由夹具自己建、自己删，`IF EXISTS` 这一层猜测随之消失，`supports_drop_if_exists`
 不再需要。
 
@@ -623,8 +623,8 @@ class TableFixture:
 
 - `minimal-definition.md`：零注记建表、四个默认值（`str` 长度、`int` 宽度、
   整数主键由数据库赋值、`Decimal` 精度）、推断与 `suggested_column_types()` 同源。
-- `ddl-source-capabilities.md`：`DDLSource.required_capabilities()` 与
-  `dialect.supports(concept)` 的统一通道。
+- 能力要求不再由模型声明收集：测试目录用 `DECLARATION.requires` 声明方言必须回答的方法，
+  单个用例用 `requires_protocol` / `requires_functions` 标记。
 - `type-capacity-and-precision.md`：五个内容类型的 `length`、档位映射与 4 B/字符换算、
   毫秒默认与微秒开关、Firebird precision ≤ 4。
 

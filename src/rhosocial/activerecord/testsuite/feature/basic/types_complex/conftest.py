@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_complex_models import (
     COMPLEX_FIXTURES,
@@ -87,7 +87,7 @@ def _unsupported_reason(dialect):
         if fixture.source is None:
             continue
         try:
-            _TableDeriver(fixture.source, dialect).create_statement().to_sql()
+            TableDeriver(fixture.source, dialect).create_statement().to_sql()
         except (ValueError, TypeError) as error:
             return "{} cannot declare the complex-type tables ({})".format(
                 getattr(dialect, "name", type(dialect).__name__), error

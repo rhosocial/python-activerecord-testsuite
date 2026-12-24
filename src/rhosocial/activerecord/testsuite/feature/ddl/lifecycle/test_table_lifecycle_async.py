@@ -9,7 +9,7 @@ import pytest
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.suggestion import TableAdvisory, TableStepRole
 from rhosocial.activerecord.base import AsyncTableDDLExecutor, TableDDLOperation
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 
 async def _query_reaches_table(model) -> bool:
@@ -39,8 +39,8 @@ def _executor(model) -> AsyncTableDDLExecutor:
     return AsyncTableDDLExecutor(model.backend())
 
 
-def _deriver(model) -> _TableDeriver:
-    return _TableDeriver(model, model.backend().dialect)
+def _deriver(model) -> TableDeriver:
+    return TableDeriver(model, model.backend().dialect)
 
 
 async def _drop_if_present(model) -> None:
