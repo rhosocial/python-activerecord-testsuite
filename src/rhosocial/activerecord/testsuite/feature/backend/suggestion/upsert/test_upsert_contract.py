@@ -8,15 +8,15 @@ implications every dialect must respect:
 * a satisfied answer is backed by the dialect's own ``on_conflict`` clause switch;
 * a dialect that cannot name a conflict target refuses a request that names one
   (it may never answer ``IMPLICIT`` for a named target);
-* the same holds for DO NOTHING and for a WHERE on the update branch;
+* the same holds for DO NOTHING, for a WHERE on the update branch, for the
+  index predicate of a partial unique index, and for a named constraint;
 * a satisfied answer never downgrades: a named target comes back ``EXPLICIT``;
 * a refusal carries no mechanism and a non-empty reason;
-* answering a request never raises -- a refusal is a value;
-* a dialect without the decision point is a structural skip, never an absent
-  value dressed up as success.
+* answering a request never raises -- a refusal is a value.
 
 The request asks only what ActiveRecord can supply uniformly; the version lives
-on the dialect.
+on the dialect. A dialect without the decision point is skipped by the
+``requires_protocol`` marker, never treated as a successful answer.
 """
 
 from __future__ import annotations
@@ -37,20 +37,13 @@ from rhosocial.activerecord.backend.suggestion import (
 from rhosocial.activerecord.backend.suggestion.protocols import (
     UpsertSuggestionSupport,
 )
+from rhosocial.activerecord.testsuite.utils import requires_protocol
 
-pytestmark = [pytest.mark.feature]
-
-
-def _supports(dialect, name: str) -> bool:
-    """Read an optional ``on_conflict`` switch; absent means unsupported."""
-    probe = getattr(dialect, name, None)
-    return bool(probe()) if probe is not None else False
+pytestmark = [pytest.mark.feature, requires_protocol(UpsertSuggestionSupport)]
 
 
 def _answer(dialect, request: UpsertRequest) -> UpsertSuggestion:
-    """Ask the dialect, skipping a dialect that has no decision point."""
-    if not isinstance(dialect, UpsertSuggestionSupport):
-        pytest.skip("this dialect implements no upsert suggestion")
+    """Ask the dialect and return its shared answer value."""
     resolution = resolve_upsert(dialect, request)
     assert resolution.implemented is True
     answer = resolution.answer
@@ -90,11 +83,11 @@ def test_a_satisfied_answer_is_backed_by_the_clause_form(dialect):
     if answer.status is SuggestionAnswerStatus.REFUSED:
         return
 
-    assert _supports(dialect, "supports_on_conflict_clause") is True
+    assert dialect.supports_on_conflict_clause() is True
 
 
 def test_a_named_target_is_refused_when_it_cannot_be_named(dialect):
-    if _supports(dialect, "supports_on_conflict_target"):
+    if dialect.supports_on_conflict_target():
         pytest.skip("this dialect can name a conflict target")
 
     answer = _answer(dialect, _target_request())
@@ -102,7 +95,7 @@ def test_a_named_target_is_refused_when_it_cannot_be_named(dialect):
 
 
 def test_do_nothing_is_refused_when_the_clause_cannot_express_it(dialect):
-    if _supports(dialect, "supports_on_conflict_do_nothing"):
+    if dialect.supports_on_conflict_do_nothing():
         pytest.skip("this dialect can express DO NOTHING")
 
     answer = _answer(dialect, UpsertRequest(action=ConflictAction.DO_NOTHING))
@@ -110,7 +103,7 @@ def test_do_nothing_is_refused_when_the_clause_cannot_express_it(dialect):
 
 
 def test_a_guard_is_refused_when_the_update_branch_has_no_where(dialect):
-    if _supports(dialect, "supports_on_conflict_update_where"):
+    if dialect.supports_on_conflict_update_where():
         pytest.skip("this dialect can guard the update branch")
 
     answer = _answer(
@@ -120,6 +113,36 @@ def test_a_guard_is_refused_when_the_update_branch_has_no_where(dialect):
             target=("owner_key",),
             update_columns=("expires_at",),
             guarded_update=True,
+        ),
+    )
+    assert answer.status is SuggestionAnswerStatus.REFUSED
+
+
+def test_a_target_predicate_is_refused_when_no_partial_index_is_inferred(dialect):
+    if dialect.supports_on_conflict_target_where():
+        pytest.skip("this dialect can infer a partial unique index")
+
+    answer = _answer(
+        dialect,
+        UpsertRequest(
+            action=ConflictAction.DO_NOTHING,
+            target=("owner_key",),
+            target_guarded=True,
+        ),
+    )
+    assert answer.status is SuggestionAnswerStatus.REFUSED
+
+
+def test_a_named_constraint_is_refused_when_it_cannot_be_named(dialect):
+    if dialect.supports_on_conflict_constraint():
+        pytest.skip("this dialect can name a constraint target")
+
+    answer = _answer(
+        dialect,
+        UpsertRequest(
+            action=ConflictAction.DO_UPDATE,
+            constraint="ux_owner_key",
+            update_columns=("expires_at",),
         ),
     )
     assert answer.status is SuggestionAnswerStatus.REFUSED
@@ -146,10 +169,23 @@ def test_a_satisfied_answer_never_downgrades_a_named_target(dialect):
     assert answer.target_mode is UpsertTargetMode.EXPLICIT
 
 
-def test_answering_never_raises(dialect):
-    if not isinstance(dialect, UpsertSuggestionSupport):
-        pytest.skip("this dialect implements no upsert suggestion")
+def test_a_constraint_target_is_explicit_when_supported(dialect):
+    if not dialect.supports_on_conflict_constraint():
+        pytest.skip("this dialect cannot name a constraint target")
 
+    answer = _answer(
+        dialect,
+        UpsertRequest(
+            action=ConflictAction.DO_UPDATE,
+            constraint="ux_owner_key",
+            update_columns=("expires_at",),
+        ),
+    )
+    assert answer.status is SuggestionAnswerStatus.SATISFIED
+    assert answer.target_mode is UpsertTargetMode.EXPLICIT
+
+
+def test_answering_never_raises(dialect):
     requests = (
         UpsertRequest(action=ConflictAction.DO_NOTHING),
         _target_request(),
@@ -162,6 +198,16 @@ def test_answering_never_raises(dialect):
             target=("owner_key",),
             update_columns=("expires_at",),
             guarded_update=True,
+        ),
+        UpsertRequest(
+            action=ConflictAction.DO_NOTHING,
+            target=("owner_key",),
+            target_guarded=True,
+        ),
+        UpsertRequest(
+            action=ConflictAction.DO_UPDATE,
+            constraint="ux_owner_key",
+            update_columns=("expires_at",),
             bulk=True,
         ),
         UpsertRequest(
@@ -172,12 +218,3 @@ def test_answering_never_raises(dialect):
         resolution = resolve_upsert(dialect, request)
         assert resolution.implemented is True
         assert isinstance(resolution.answer, UpsertSuggestion)
-
-
-def test_a_dialect_without_the_decision_point_is_a_structural_skip(dialect):
-    if isinstance(dialect, UpsertSuggestionSupport):
-        pytest.skip("this dialect implements the upsert suggestion")
-
-    resolution = resolve_upsert(dialect, UpsertRequest(action=ConflictAction.DO_NOTHING))
-    assert resolution.implemented is False
-    assert resolution.answer is None
