@@ -44,6 +44,10 @@ instance is available.
 
 from __future__ import annotations
 
+#: Rules this module asserts. See ``rule_ids.py`` for what each claims,
+#: which language facts it depends on, and where it is enforced.
+RULE_IDS = ("SRC-10",)
+
 import ast
 from typing import Dict, List, Optional, Set, Tuple
 
