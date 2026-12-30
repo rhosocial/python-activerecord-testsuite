@@ -96,7 +96,7 @@ def source_paths(subject: ExpressionSubject) -> Iterator[Path]:
 
 
 def _parse(path: Path) -> ast.AST:
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
 
 
 def parse_offenders(subject: ExpressionSubject) -> List[str]:

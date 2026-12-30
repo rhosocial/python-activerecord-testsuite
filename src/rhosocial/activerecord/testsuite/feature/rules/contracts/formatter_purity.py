@@ -253,7 +253,7 @@ def _file_sites(path: Path, tree: ast.AST) -> List[str]:
 def _parsed(path: Path) -> ast.AST:
     """The file's tree, or an empty module when the interpreter cannot read it."""
     try:
-        return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        return ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
     except (OSError, SyntaxError, ValueError):
         # The parse rule reports this file; reading it twice adds nothing.
         return ast.Module(body=[], type_ignores=[])

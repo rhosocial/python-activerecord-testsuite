@@ -348,7 +348,7 @@ def formatter_parameter_offenders(subject: ExpressionSubject) -> List[str]:
     for root in subject.roots:
         for path in source_files(root.path):
             try:
-                module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+                module = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
             except (OSError, SyntaxError, ValueError):
                 continue
             for node in ast.walk(module):
