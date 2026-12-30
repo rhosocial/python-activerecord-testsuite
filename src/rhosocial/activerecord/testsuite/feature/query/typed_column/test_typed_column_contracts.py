@@ -56,7 +56,7 @@ from rhosocial.activerecord.backend.expression import (
     NumericColumn,
     StringColumn,
     UUIDColumn,
-    build_json_path,
+    create_json_path,
 )
 from rhosocial.activerecord.base.fields import UseColumnType
 
@@ -391,7 +391,7 @@ def test_qualified_and_aliased_forms(dialect):
 )
 def test_json_path_is_built_the_same_everywhere(keys, expected):
     """Path syntax must not vary per backend — it is one function."""
-    assert build_json_path(*keys) == expected
+    assert create_json_path(*keys) == expected
 
 
 def test_int_index_and_str_key_stay_distinct():
@@ -400,14 +400,14 @@ def test_int_index_and_str_key_stay_distinct():
     ``$.tags.0`` matches nothing, so the distinction rides on the type rather
     than the spelling.
     """
-    assert build_json_path("tags", "0") == "$.tags.0"
-    assert build_json_path("tags", 0) == "$.tags[0]"
+    assert create_json_path("tags", "0") == "$.tags.0"
+    assert create_json_path("tags", 0) == "$.tags[0]"
 
 
 def test_bool_is_rejected_as_a_path_segment():
     """bool subclasses int, so True would silently become index 1."""
     with pytest.raises(TypeError, match="bool"):
-        build_json_path("a", True)
+        create_json_path("a", True)
 
 
 def test_json_chaining_does_not_renest_the_path(dialect):
@@ -429,5 +429,5 @@ def test_json_chaining_does_not_renest_the_path(dialect):
     assert isinstance(second, JSONDocumentValue)
     assert isinstance(second.column, JSONDocumentValue)
     assert second.column is first
-    assert first.path == build_json_path("a")
-    assert second.path == build_json_path("b")
+    assert first.path == create_json_path("a")
+    assert second.path == create_json_path("b")
