@@ -471,6 +471,17 @@ RULES: Tuple[Rule, ...] = (
         "enforced",
         ("contracts/source.py::test_backend_vocabulary_uses_format_only",),
     ),
+    Rule(
+        "SRC-10",
+        "A formatter's expression parameter is annotated: no Any, no object, "
+        "no missing annotation. The parameter name carries no identity; the "
+        "annotation does. The stricter claim -- that the annotation names the "
+        "owning expression class or its family base -- is recorded in the "
+        "shared formalization rule and awaits its own enforcement.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/expression.py::test_formatter_parameters_are_typed",),
+    ),
     # -- reporting ----------------------------------------------------------
     Rule(
         "RPT-01",

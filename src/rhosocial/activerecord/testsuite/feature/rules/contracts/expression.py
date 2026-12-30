@@ -296,6 +296,85 @@ def duplicate_offenders(subject: ExpressionSubject) -> List[str]:
         )
     return problems
 
+# ---- formatter parameter types ----------------------------------------- #
+
+_BROAD_TYPES = frozenset({"Any", "any", "object"})
+
+
+def _annotation_names(node: ast.AST) -> Set[str]:
+    """Every class name an annotation mentions."""
+    if node is None:
+        return set()
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        try:
+            parsed = ast.parse(node.value, mode="eval")
+        except SyntaxError:
+            return set()
+        return _annotation_names(parsed.body)
+    return {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.id, str)
+    }
+
+
+def _owners_by_format(subject: ExpressionSubject) -> Dict[str, Set[str]]:
+    """Class names that declare or inherit each format name."""
+    from .naming import _subject_tree
+
+    tree = _subject_tree(subject)
+    formats = subject_formats(subject)
+    core = core_formats()
+    owners: Dict[str, Set[str]] = {}
+    for definition, name in formats.items():
+        if name:
+            owners.setdefault(name, set()).add(definition[1])
+    for definition, name in core.items():
+        if name:
+            owners.setdefault(name, set()).add(definition[1])
+    return owners
+
+
+def formatter_parameter_offenders(subject: ExpressionSubject) -> List[str]:
+    """Format methods whose expression parameter is untyped or too broad."""
+    from .naming import source_files
+
+    owners = _owners_by_format(subject)
+    problems: List[str] = []
+    for root in subject.roots:
+        for path in source_files(root.path):
+            try:
+                module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            except (OSError, SyntaxError, ValueError):
+                continue
+            for node in ast.walk(module):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if node.name not in owners:
+                    continue
+                args = node.args
+                if args.vararg is not None or args.kwarg is not None or len(args.args) < 2:
+                    problems.append(f"{path.as_posix()}:{node.lineno}: {node.name}: no fixed expression parameter")
+                    continue
+                annotation = args.args[1].annotation
+                names = _annotation_names(annotation)
+                if not names:
+                    problems.append(f"{path.as_posix()}:{node.lineno}: {node.name}: expression parameter is unannotated")
+                    continue
+                if names & _BROAD_TYPES:
+                    problems.append(f"{path.as_posix()}:{node.lineno}: {node.name}: expression parameter is too broad")
+    return problems
+
+
+def test_formatter_parameters_are_typed(subject: ExpressionSubject) -> None:
+    """A formatter names its expression class; ``Any`` is not a class."""
+    offenders = formatter_parameter_offenders(subject)
+    assert not offenders, (
+        f"format methods with an untyped expression parameter in {subject.label}:\n"
+        + "\n".join(offenders)
+    )
+
+
 # ---- the tests every consumer runs -------------------------------------- #
 
 MIN_FORMATS = 1
