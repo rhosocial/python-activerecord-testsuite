@@ -459,6 +459,18 @@ RULES: Tuple[Rule, ...] = (
         "enforced",
         ("contracts/formatter_purity.py",),
     ),
+    Rule(
+        "SRC-09",
+        "SQL-producing behaviour is named format and nothing else: render, "
+        "build and their variants are absent from every identifier in the "
+        "backend namespace -- functions, methods, classes, parameters, "
+        "attributes and assigned names -- because a second verb forks the "
+        "vocabulary an override resolves by name. rebuild is a different word "
+        "and is not a violation.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/source.py::test_backend_vocabulary_uses_format_only",),
+    ),
     # -- reporting ----------------------------------------------------------
     Rule(
         "RPT-01",

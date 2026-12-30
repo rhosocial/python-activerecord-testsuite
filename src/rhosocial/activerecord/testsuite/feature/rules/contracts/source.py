@@ -23,11 +23,12 @@ with the name is not considered, because the AST cannot know.
 #: Rules this module asserts. See ``rule_ids.py`` for what each claims,
 #: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
-RULE_IDS = ("SRC-06", "SRC-07")
+RULE_IDS = ("SRC-06", "SRC-07", "SRC-09")
 
 
 
 import ast
+import re
 from pathlib import Path
 from typing import Iterator, List
 
@@ -40,6 +41,33 @@ from .subject import ExpressionSubject
 _DYNAMIC_NAMES = frozenset(
     {"getattr", "setattr", "hasattr", "delattr", "eval", "exec", "__import__"}
 )
+
+#: Verbs the backend may not use for producing SQL. ``format`` is the one
+#: spelling the dialect side looks up; a second verb forks the vocabulary and
+#: makes an override unable to find its target by name. ``rebuild`` is a
+#: different word and is not matched, because a word boundary sits before
+#: ``build`` inside it.
+FORBIDDEN_VERBS = frozenset(
+    {
+        "render",
+        "renderer",
+        "renderers",
+        "rendered",
+        "rendering",
+        "build",
+        "builder",
+        "builders",
+        "building",
+        "builds",
+    }
+)
+
+#: The leading word of an identifier: leading underscores, one capitalized or
+#: lower-case word, then the rest. A domain term such as ``PartitionBuildRequest``
+#: leads with ``Partition`` and is not a SQL-producing verb; an engine name such
+#: as ``JSON_BUILD_OBJECT`` leads with ``JSON``. Only an identifier that *starts*
+#: with the forbidden verb claims it as the behaviour it names.
+_LEADING_WORD = re.compile(r"^_*([A-Za-z][a-z]*)")
 
 
 def source_paths(subject: ExpressionSubject) -> Iterator[Path]:
@@ -72,6 +100,34 @@ def _dynamic_name(node: ast.AST) -> str:
     return ""
 
 
+def _identifier_names(node: ast.AST) -> Iterator[str]:
+    """The declared names a definition contributes to the vocabulary.
+
+    Only declaration sites are read: a function, method or class name, a
+    parameter, and an assigned name. A reference such as ``builder.build`` is a
+    use of a name declared elsewhere; renaming the declaration changes it, and
+    reading the use would report the same defect twice.
+    """
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        yield node.name
+    elif isinstance(node, ast.arg):
+        yield node.arg
+    elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if isinstance(target, ast.Name):
+                yield target.id
+
+
+def _forbidden_verb(name: str) -> str:
+    """The forbidden verb an identifier leads with, or an empty string."""
+    match = _LEADING_WORD.match(name)
+    if match is None:
+        return ""
+    word = match.group(1).lower()
+    return word if word in FORBIDDEN_VERBS else ""
+
+
 def dynamic_offenders(subject: ExpressionSubject) -> List[str]:
     """Every reference to the dynamic family, wherever it is written."""
     found: List[str] = []
@@ -79,10 +135,31 @@ def dynamic_offenders(subject: ExpressionSubject) -> List[str]:
         try:
             tree = _parse(path)
         except (OSError, SyntaxError, ValueError):
-            # The parse rule reports this file; reading it twice adds nothing.
             continue
         for node in ast.walk(tree):
             name = _dynamic_name(node)
+            if name:
+                found.append(f"{path.as_posix()}:{node.lineno}: {name}")
+    return found
+
+
+def vocabulary_offenders(subject: ExpressionSubject) -> List[str]:
+    """Names that use a second verb for producing SQL."""
+    found: List[str] = []
+    for path in source_paths(subject):
+        try:
+            tree = _parse(path)
+        except (OSError, SyntaxError, ValueError):
+            continue
+        for node in ast.walk(tree):
+            name = next(
+                (
+                    candidate
+                    for candidate in _identifier_names(node)
+                    if _forbidden_verb(candidate)
+                ),
+                "",
+            )
             if name:
                 found.append(f"{path.as_posix()}:{node.lineno}: {name}")
     return found
@@ -100,3 +177,13 @@ def test_no_dynamic_constructs(subject: ExpressionSubject) -> None:
     assert not offenders, (
         "dynamic constructs in the backend namespace:\n" + "\n".join(offenders)
     )
+
+
+def test_backend_vocabulary_uses_format_only(subject: ExpressionSubject) -> None:
+    """SQL-producing behaviour is named ``format`` and nothing else."""
+    offenders = vocabulary_offenders(subject)
+    assert not offenders, (
+        f"names that use a second verb for producing SQL in {subject.label}:\n"
+        + "\n".join(offenders)
+    )
+
