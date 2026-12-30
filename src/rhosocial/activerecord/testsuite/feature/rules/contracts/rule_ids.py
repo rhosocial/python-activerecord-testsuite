@@ -497,8 +497,10 @@ RULES: Tuple[Rule, ...] = (
         "SRC-12",
         "Comments and docstrings name the SQL-producing behaviour format and "
         "nothing else: render, build and their variants are absent from the "
-        "prose of the backend namespace. rebuild is a different word, and an "
-        "engine name with underscores is one token, so neither is a violation.",
+        "prose of the subject's whole source tree (core scans the whole "
+        "package, a backend its own implementation tree). rebuild is a "
+        "different word, built-in is a fixed compound, and an engine name with "
+        "underscores is one token, so none of them is a violation.",
         (_SOURCE_TEXT,),
         "enforced",
         ("contracts/source.py::test_prose_uses_format_only",),
