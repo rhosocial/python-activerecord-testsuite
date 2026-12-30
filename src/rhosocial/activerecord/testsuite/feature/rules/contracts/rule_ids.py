@@ -493,6 +493,16 @@ RULES: Tuple[Rule, ...] = (
         "enforced",
         ("contracts/source.py::test_expressions_are_instantiated_directly",),
     ),
+    Rule(
+        "SRC-12",
+        "Comments and docstrings name the SQL-producing behaviour format and "
+        "nothing else: render, build and their variants are absent from the "
+        "prose of the backend namespace. rebuild is a different word, and an "
+        "engine name with underscores is one token, so neither is a violation.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/source.py::test_prose_uses_format_only",),
+    ),
     # -- reporting ----------------------------------------------------------
     Rule(
         "RPT-01",

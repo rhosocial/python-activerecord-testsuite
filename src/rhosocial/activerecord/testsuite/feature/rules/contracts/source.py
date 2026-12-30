@@ -23,12 +23,14 @@ with the name is not considered, because the AST cannot know.
 #: Rules this module asserts. See ``rule_ids.py`` for what each claims,
 #: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
-RULE_IDS = ("SRC-06", "SRC-07", "SRC-09", "SRC-11")
+RULE_IDS = ("SRC-06", "SRC-07", "SRC-09", "SRC-11", "SRC-12")
 
 
 
 import ast
+import io
 import re
+import tokenize
 from pathlib import Path
 from typing import Iterator, List
 
@@ -87,6 +89,16 @@ EXPRESSION_FACTORY_NAMES = frozenset(
 #: as ``JSON_BUILD_OBJECT`` leads with ``JSON``. Only an identifier that *starts*
 #: with the forbidden verb claims it as the behaviour it names.
 _LEADING_WORD = re.compile(r"^_*([A-Za-z][a-z]*)")
+
+#: The same verbs in prose (comments and docstrings). A comment describes the
+#: behaviour; a second verb there teaches the reader the vocabulary the rule
+#: removes. ``rebuild`` is a different word, and an engine name with underscores
+#: is one token, so neither matches.
+FORBIDDEN_PROSE = re.compile(
+    r"\b(render|renderer|renderers|rendered|rendering|renders|"
+    r"build|builder|builders|building|builds|built(?!-in\b))\b",
+    re.IGNORECASE,
+)
 
 
 def source_paths(subject: ExpressionSubject) -> Iterator[Path]:
@@ -235,5 +247,61 @@ def test_expressions_are_instantiated_directly(subject: ExpressionSubject) -> No
     offenders = expression_factory_offenders(subject)
     assert not offenders, (
         f"expression factories in {subject.label}'s tests:\n" + "\n".join(offenders)
+    )
+
+
+def _docstring_lines(tree: ast.AST) -> Iterator[int]:
+    """Line numbers covered by a module, class or function docstring."""
+    for node in ast.walk(tree):
+        if not isinstance(
+            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
+            continue
+        body = getattr(node, "body", ())
+        if not body:
+            continue
+        first = body[0]
+        if not isinstance(first, ast.Expr):
+            continue
+        value = first.value
+        if not isinstance(value, ast.Constant) or not isinstance(value.value, str):
+            continue
+        end = getattr(value, "end_lineno", value.lineno) or value.lineno
+        yield from range(value.lineno, end + 1)
+
+
+def prose_offenders(subject: ExpressionSubject) -> List[str]:
+    """Comments and docstrings that use a second verb for producing SQL."""
+    found: List[str] = []
+    for path in source_paths(subject):
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+            tree = ast.parse(text, filename=str(path))
+        except (OSError, SyntaxError, ValueError):
+            continue
+        lines = text.splitlines()
+        prose_lines = set(_docstring_lines(tree))
+        try:
+            tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+            for token in tokens:
+                if token.type == tokenize.COMMENT:
+                    prose_lines.add(token.start[0])
+        except (tokenize.TokenError, IndentationError):
+            pass
+        for line_number in sorted(prose_lines):
+            if 1 <= line_number <= len(lines):
+                for match in FORBIDDEN_PROSE.finditer(lines[line_number - 1]):
+                    found.append(
+                        f"{path.as_posix()}:{line_number}: {match.group(0)}"
+                    )
+    return found
+
+
+def test_prose_uses_format_only(subject: ExpressionSubject) -> None:
+    """Comments and docstrings name the SQL-producing behaviour format."""
+    offenders = prose_offenders(subject)
+    assert not offenders, (
+        f"comments and docstrings that use a second verb in {subject.label}:\n"
+        + "\n".join(offenders)
     )
 
