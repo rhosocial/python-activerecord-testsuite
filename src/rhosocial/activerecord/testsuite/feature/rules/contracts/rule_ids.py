@@ -482,6 +482,17 @@ RULES: Tuple[Rule, ...] = (
         "enforced",
         ("contracts/expression.py::test_formatter_parameters_are_typed",),
     ),
+    Rule(
+        "SRC-11",
+        "Tests instantiate expressions directly: no helper named _action, "
+        "_merge, _update or _insert, and no _make/_build/_render expression "
+        "factory, stands between a test and the expression class it exercises. "
+        "The class is the constructor; a wrapper hides which node a test builds "
+        "and drifts from the node it was meant to exercise.",
+        (_SOURCE_TEXT,),
+        "enforced",
+        ("contracts/source.py::test_expressions_are_instantiated_directly",),
+    ),
     # -- reporting ----------------------------------------------------------
     Rule(
         "RPT-01",

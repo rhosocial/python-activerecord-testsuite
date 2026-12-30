@@ -23,7 +23,7 @@ with the name is not considered, because the AST cannot know.
 #: Rules this module asserts. See ``rule_ids.py`` for what each claims,
 #: which language facts it depends on, and where it is enforced.
 from __future__ import annotations
-RULE_IDS = ("SRC-06", "SRC-07", "SRC-09")
+RULE_IDS = ("SRC-06", "SRC-07", "SRC-09", "SRC-11")
 
 
 
@@ -59,6 +59,25 @@ FORBIDDEN_VERBS = frozenset(
         "builders",
         "building",
         "builds",
+    }
+)
+
+#: Test-helper names that wrap an expression in a second constructor. The
+#: expression classes are the constructors; a helper with one of these names
+#: hides which node a test actually builds and drifts from the expression it
+#: was meant to exercise.
+EXPRESSION_FACTORY_NAMES = frozenset(
+    {
+        "_action",
+        "_merge",
+        "_update",
+        "_insert",
+        "_make_expression",
+        "_make_statement",
+        "_make_action",
+        "_make_merge",
+        "_build_expression",
+        "_render_expression",
     }
 )
 
@@ -185,5 +204,36 @@ def test_backend_vocabulary_uses_format_only(subject: ExpressionSubject) -> None
     assert not offenders, (
         f"names that use a second verb for producing SQL in {subject.label}:\n"
         + "\n".join(offenders)
+    )
+
+
+def _test_root(subject: ExpressionSubject) -> Path:
+    """The project's test tree, from the first root's layout."""
+    return subject.roots[0].path.parents[5] / "tests"
+
+
+def expression_factory_offenders(subject: ExpressionSubject) -> List[str]:
+    """Test helpers that wrap an expression in a second constructor."""
+    root = _test_root(subject)
+    if not root.is_dir():
+        return []
+    found: List[str] = []
+    for path in root.rglob("*.py"):
+        try:
+            tree = _parse(path)
+        except (OSError, SyntaxError, ValueError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in EXPRESSION_FACTORY_NAMES:
+                    found.append(f"{path.as_posix()}:{node.lineno}: {node.name}")
+    return found
+
+
+def test_expressions_are_instantiated_directly(subject: ExpressionSubject) -> None:
+    """A test names the expression class at the use site, not through a factory."""
+    offenders = expression_factory_offenders(subject)
+    assert not offenders, (
+        f"expression factories in {subject.label}'s tests:\n" + "\n".join(offenders)
     )
 
