@@ -96,7 +96,7 @@ _LEADING_WORD = re.compile(r"^_*([A-Za-z][a-z]*)")
 #: is one token, so neither matches.
 FORBIDDEN_PROSE = re.compile(
     r"\b(render|renderer|renderers|rendered|rendering|renders|"
-    r"build|builder|builders|building|builds|built(?!-in\b))\b",
+    r"build|builder|builders|building|builds|built(?!-in))\b",
     re.IGNORECASE,
 )
 
