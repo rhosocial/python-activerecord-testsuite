@@ -1,5 +1,17 @@
 # Basic 夹具目录：重设计计划
 
+> **2026-12-31 状态更新（现行）**
+> ActiveRecord 级的 DDL **派生与执行**已整体删除：`TableDeriver`、`TableDDLPlan`、
+> `TableDDLExecutor` / `AsyncTableDDLExecutor`、`base/derivation.py`、`base/ddl_execution.py`
+> 都不再存在。本目录的夹具不再从模型派生 DDL：`TableFixture` 自行提供
+> `columns(dialect)` / `table_constraints(dialect)` / `indexes(dialect)`，`schema_setup` 直接用
+> `CreateTableStatement` / `DropTableStatement` 建表与删表；缺少 `columns` 的夹具会被明确拒绝。
+> 模型上的表级/字段级 DDL **声明**（`UseSqlType`、`UseIndex`、`UseConstraint`、
+> `UseColumnAttributes`、`UseComment`、`UseGeneratedColumn`、`UsePartitionKey`）仍然有效，
+> 但它们只是声明，不再产出语句；建表语句由调用方用后端表达式直接表达。
+> 下文凡出现 `base/derivation.py`、`TableDeriver(...)`、F1/F11「模型即 DDL」的段落，
+> 均为 2026-11 的历史设计记录，不再是现行做法。
+
 - 日期：2026-11-16
 - 状态：**已审定，§10 各阶段均已落地**（2026-11-18；本文件保留设计依据与裁决记录）
 - 范围：`src/rhosocial/activerecord/testsuite/feature/basic/fixtures/` 及其服务的
