@@ -268,7 +268,7 @@ def complex_rows_columns(dialect):
         ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
         ColumnDefinition(dialect, "payload", TextType(dialect), constraints=required(dialect)),
         ColumnDefinition(
-            dialect, "tags", list_storage(dialect, VarCharType(dialect, 32)),
+            dialect, "tags", list_storage(dialect, TextType(dialect)),
             constraints=required(dialect),
         ),
         ColumnDefinition(dialect, "elapsed", TextType(dialect)),
@@ -296,7 +296,7 @@ def complex_rows_annotated_columns(dialect):
         ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
         ColumnDefinition(dialect, "payload", TextType(dialect), constraints=required(dialect)),
         ColumnDefinition(
-            dialect, "tags", list_storage(dialect, VarCharType(dialect, 32)),
+            dialect, "tags", list_storage(dialect, TextType(dialect)),
             constraints=required(dialect),
         ),
         ColumnDefinition(dialect, "elapsed", TextType(dialect)),
