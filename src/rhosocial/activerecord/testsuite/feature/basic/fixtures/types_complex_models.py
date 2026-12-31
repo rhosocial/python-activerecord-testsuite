@@ -241,9 +241,11 @@ def complex_rows_columns(dialect):
 
     A bare field declares no storage, so the fixture names the family's
     portable spelling: a bounded text for the identity-like and duration
-    carriers, JSON for the container families, and the plain blob type.  A
-    duration is carried as text because no single declaration is an interval
-    on every backend, and the group never writes one (the column stays NULL).
+    carriers, and text for the container families.  A duration is carried as
+    text because no single declaration is an interval on every backend, and
+    the group never writes one (the column stays NULL); JSON is carried as
+    text so an engine without a native JSON type (MySQL 5.6, Firebird) still
+    builds the shared table. Native JSON belongs to the backend's own suite.
     """
     id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
     return [
@@ -258,8 +260,8 @@ def complex_rows_columns(dialect):
             attributes=id_attributes,
         ),
         ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
-        ColumnDefinition(dialect, "payload", JsonType(dialect), constraints=required(dialect)),
-        ColumnDefinition(dialect, "tags", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "payload", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "tags", TextType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "elapsed", TextType(dialect)),
         ColumnDefinition(dialect, "kind", VarCharType(dialect, 255), constraints=required(dialect)),
         ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),
@@ -283,14 +285,14 @@ def complex_rows_annotated_columns(dialect):
             attributes=id_attributes,
         ),
         ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
-        ColumnDefinition(dialect, "payload", JsonType(dialect), constraints=required(dialect)),
-        ColumnDefinition(dialect, "tags", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "payload", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "tags", TextType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "elapsed", TextType(dialect)),
         ColumnDefinition(dialect, "kind", VarCharType(dialect, 32), constraints=required(dialect)),
         ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "nic", VarCharType(dialect, 191), constraints=required(dialect)),
         ColumnDefinition(dialect, "location", TextType(dialect), constraints=required(dialect)),
-        ColumnDefinition(dialect, "heading", JsonType(dialect)),
+        ColumnDefinition(dialect, "heading", TextType(dialect)),
         ColumnDefinition(dialect, "span", TextType(dialect)),
         ColumnDefinition(dialect, "bits", TextType(dialect)),
         ColumnDefinition(dialect, "markup", TextType(dialect)),

@@ -136,7 +136,7 @@ def long_rows_columns(dialect):
         ColumnDefinition(
             dialect, "raw", BlobType(dialect, length=16000), constraints=required(dialect)
         ),
-        ColumnDefinition(dialect, "document", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "document", TextType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "markup", TextType(dialect), constraints=required(dialect)),
     ]
 
