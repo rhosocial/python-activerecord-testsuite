@@ -52,7 +52,7 @@ try:
 except ImportError:  # pragma: no cover - Python 3.8 baseline
     from typing_extensions import Annotated
 
-from .operations import Operation, TableFixture, creates_standard_index, index_type_for, required
+from .operations import Operation, TableFixture, creates_standard_index, required
 
 __all__ = [
     "TYPES_FIXTURES",
@@ -277,7 +277,6 @@ def typed_users_annotated_indexes(dialect):
             index=Index(dialect, "ix_typed_users_annotated_label"),
             table=Table(dialect, "typed_users_annotated"),
             columns=["label"],
-            index_type=index_type_for(dialect),
         )
     ]
 

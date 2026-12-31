@@ -69,7 +69,7 @@ from rhosocial.activerecord.base.fields import (
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
-from .operations import Operation, TableFixture, creates_standard_index, index_type_for, required
+from .operations import Operation, TableFixture, creates_standard_index, required
 
 try:
     from typing import Annotated, ClassVar
@@ -309,7 +309,6 @@ def complex_rows_annotated_indexes(dialect):
             index=Index(dialect, "ix_complex_rows_annotated_token"),
             table=Table(dialect, "complex_rows_annotated"),
             columns=["token"],
-            index_type=index_type_for(dialect),
         )
     ]
 

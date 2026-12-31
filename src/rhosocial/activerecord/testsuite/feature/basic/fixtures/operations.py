@@ -204,7 +204,9 @@ def creates_standard_index(dialect: Any) -> bool:
 
     A dialect that advertises no index types, or names a conventional method,
     can render the shared statement. One that must spell a bespoke type -- and
-    therefore needs its own grammar -- is left to its own suite.
+    therefore needs its own grammar -- is left to its own suite. The fixture
+    never spells a type itself: ``USING BTREE`` is accepted by PostgreSQL and
+    MySQL but not by MariaDB, so the plain form is the portable one.
     """
     probe = getattr(dialect, "supports_create_index", None)
     if callable(probe) and not probe():
@@ -214,17 +216,6 @@ def creates_standard_index(dialect: Any) -> bool:
         return True
     types = _suggested_index_types(dialect)
     return not types or types[0].upper() in _STANDARD_INDEX_METHODS
-
-
-def index_type_for(dialect: Any) -> Optional[str]:
-    """The conventional index method a dialect wants spelled, or ``None``."""
-    probe = getattr(dialect, "supports_index_type", None)
-    if not callable(probe) or not probe():
-        return None
-    types = _suggested_index_types(dialect)
-    if not types:
-        return None
-    return types[0] if types[0].upper() in _STANDARD_INDEX_METHODS else None
 
 
 def switch_answer(dialect: Any, switch: str) -> bool:
