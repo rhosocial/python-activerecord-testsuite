@@ -19,7 +19,7 @@ This directory contains backend-agnostic ActiveRecord benchmarks for CRUD, query
 
 - the testsuite defines benchmark contexts, provider protocols, fixtures, workloads, and common test logic
 - each backend repository implements the provider, schema, setup, teardown, seed data, model or backend configuration, and backend-specific differences
-- each backend repository registers its provider in `tests/providers/registry.py`
+- each backend repository registers its provider in its own test tree
 
 The shared provider-backed benchmark categories are:
 

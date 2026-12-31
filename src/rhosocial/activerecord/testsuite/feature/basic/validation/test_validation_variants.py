@@ -16,7 +16,6 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -85,17 +84,20 @@ class TestValidationVariants:
             assert field in errors, "invalid {} was accepted".format(field)
 
     def test_variants_share_one_table(
-        self, plain_validated_row_class, validated_row_class, database
+        self, plain_validated_row_class, validated_row_class
     ):
-        """Validation annotations do not change the derived DDL (P2)."""
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = TableDeriver(plain_validated_row_class, dialect).create_statement().to_sql()
-        annotated_ddl = TableDeriver(validated_row_class, dialect).create_statement().to_sql()
-        assert bare_ddl == annotated_ddl
+        """Validation annotations change no stored column (P2)."""
+        assert plain_validated_row_class.table_name() == validated_row_class.table_name()
+        assert [
+            plain_validated_row_class.column_name(field)
+            for field in plain_validated_row_class.ddl_field_names()
+        ] == [
+            validated_row_class.column_name(field)
+            for field in validated_row_class.ddl_field_names()
+        ]
 
-    def test_sync_async_twins_derive_identical_ddl(
-        self, plain_validated_row_class, validated_row_class, database
+    def test_sync_async_twins_declare_identical_columns(
+        self, plain_validated_row_class, validated_row_class
     ):
         """A one-sided sync/async drift must fail (P4)."""
         from rhosocial.activerecord.testsuite.feature.basic.fixtures.validation_models import (
@@ -103,14 +105,15 @@ class TestValidationVariants:
             AsyncValidatedRow,
         )
 
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert TableDeriver(plain_validated_row_class, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncPlainValidatedRow, dialect).create_statement().to_sql()
-        )
-        assert TableDeriver(validated_row_class, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncValidatedRow, dialect).create_statement().to_sql()
-        )
+        for model, twin in (
+            (plain_validated_row_class, AsyncPlainValidatedRow),
+            (validated_row_class, AsyncValidatedRow),
+        ):
+            assert model.table_name() == twin.table_name()
+            assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+            assert [
+                model.column_name(field) for field in model.ddl_field_names()
+            ] == [twin.column_name(field) for field in twin.ddl_field_names()]
 
     def test_both_variants_round_trip_values(
         self, plain_validated_row_class, validated_row_class, database

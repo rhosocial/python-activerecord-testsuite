@@ -20,7 +20,6 @@ from rhosocial.activerecord.backend.expression.types import (
     IntervalType,
     XmlType,
 )
-from rhosocial.activerecord.base.derivation import TableDeriver
 from rhosocial.activerecord.base.fields import UseAdapter, UseSqlType
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
@@ -122,14 +121,17 @@ def test_async_annotated_declarations_match_sync():
     ]
 
 
-def test_async_twins_derive_identical_ddl(database, schema):
-    dialect = database.dialect
-    assert TableDeriver(AsyncComplexRow, dialect).create_statement().to_sql() == (
-        TableDeriver(ComplexRow, dialect).create_statement().to_sql()
-    )
-    assert TableDeriver(AsyncComplexRowAnnotated, dialect).create_statement().to_sql() == (
-        TableDeriver(ComplexRowAnnotated, dialect).create_statement().to_sql()
-    )
+def test_async_twins_declare_identical_columns():
+    """A one-sided sync/async drift must fail (P4)."""
+    for model, twin in (
+        (AsyncComplexRow, ComplexRow),
+        (AsyncComplexRowAnnotated, ComplexRowAnnotated),
+    ):
+        assert model.table_name() == twin.table_name()
+        assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+        assert [model.column_name(field) for field in model.ddl_field_names()] == [
+            twin.column_name(field) for field in twin.ddl_field_names()
+        ]
 
 
 async def test_async_both_variants_round_trip_values(

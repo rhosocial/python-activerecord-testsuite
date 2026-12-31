@@ -15,9 +15,10 @@ The two tables answer two different questions:
   no Python type from which XML could be inferred.
 
 Sync/async twins share their field declarations through plain mixins (P4),
-so a one-sided drift shows up as a DDL mismatch.  No ``IdentityAttribute`` is
+so a one-sided drift shows up as a column mismatch.  No ``IdentityAttribute`` is
 written: ``Optional[int]`` plus the framework's ``pk_auto_generated()``
-default is the whole identity declaration (F11).
+default is the whole identity declaration (F11), and the fixture asks the
+dialect for the mechanism through ``column_parts``.
 """
 
 import enum
@@ -33,9 +34,20 @@ from rhosocial.activerecord.backend.adapters import (
     Vector,
 )
 from rhosocial.activerecord.backend.adapters.network import MacAddressAdapterBase
-from rhosocial.activerecord.backend.expression import BinaryColumn, XMLColumn
+from rhosocial.activerecord.backend.expression import (
+    BinaryColumn,
+    ColumnConstraint,
+    ColumnDefinition,
+    XMLColumn,
+)
+from rhosocial.activerecord.backend.expression.objects import Index, Table
+from rhosocial.activerecord.backend.expression.statements import (
+    ColumnPrimaryKeyConstraint,
+    CreateIndexStatement,
+)
 from rhosocial.activerecord.backend.expression.types import (
     ArrayType,
+    BlobType,
     CustomType,
     EnumType,
     IntegerType,
@@ -45,6 +57,7 @@ from rhosocial.activerecord.backend.expression.types import (
     VarCharType,
     XmlType,
 )
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.base.fields import (
     UseAdapter,
@@ -56,7 +69,7 @@ from rhosocial.activerecord.base.fields import (
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, required
 
 try:
     from typing import Annotated, ClassVar
@@ -223,16 +236,94 @@ _ANNOTATED_OPERATIONS = _BARE_OPERATIONS + _column_operations(
     markup=("xml",),
 )
 
+def complex_rows_columns(dialect):
+    """The ``complex_rows`` columns: the portable carrier of every family.
+
+    A bare field declares no storage, so the fixture names the family's
+    portable spelling: a bounded text for the identity-like and duration
+    carriers, JSON for the container families, and the plain blob type.  A
+    duration is carried as text because no single declaration is an interval
+    on every backend, and the group never writes one (the column stays NULL).
+    """
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
+        ColumnDefinition(dialect, "payload", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "tags", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "elapsed", TextType(dialect)),
+        ColumnDefinition(dialect, "kind", VarCharType(dialect, 255), constraints=required(dialect)),
+        ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "nic", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "location", TextType(dialect), constraints=required(dialect)),
+    ]
+
+
+def complex_rows_annotated_columns(dialect):
+    """The ``complex_rows_annotated`` columns, each with its declared spelling."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
+        ColumnDefinition(dialect, "payload", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "tags", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "elapsed", TextType(dialect)),
+        ColumnDefinition(dialect, "kind", VarCharType(dialect, 32), constraints=required(dialect)),
+        ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "nic", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "location", CustomType(dialect, raw="GEOMETRY"), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "heading", JsonType(dialect)),
+        ColumnDefinition(dialect, "span", TextType(dialect)),
+        ColumnDefinition(dialect, "bits", TextType(dialect)),
+        ColumnDefinition(dialect, "markup", TextType(dialect)),
+    ]
+
+
+def complex_rows_annotated_indexes(dialect):
+    """The one index ``complex_rows_annotated`` declares on ``token``."""
+    return [
+        CreateIndexStatement(
+            dialect,
+            index=Index(dialect, "ix_complex_rows_annotated_token"),
+            table=Table(dialect, "complex_rows_annotated"),
+            columns=["token"],
+        )
+    ]
+
+
 COMPLEX_FIXTURES: Tuple[TableFixture, ...] = (
     TableFixture(
         table="complex_rows",
         source=ComplexRow,
         operations=_BARE_OPERATIONS + (Operation("insert"), Operation("drop_table")),
+        columns=complex_rows_columns,
     ),
     TableFixture(
         table="complex_rows_annotated",
         source=ComplexRowAnnotated,
         operations=_ANNOTATED_OPERATIONS + (Operation("insert"), Operation("drop_table")),
+        columns=complex_rows_annotated_columns,
+        indexes=complex_rows_annotated_indexes,
     ),
 )
 

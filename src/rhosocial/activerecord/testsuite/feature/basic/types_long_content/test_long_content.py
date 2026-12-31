@@ -8,7 +8,6 @@ the sync/async DDL parity required by P4.
 """
 
 from rhosocial.activerecord.backend.impl.dummy.dialect import DummyDialect
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -116,10 +115,11 @@ def test_a_refused_concept_names_its_column_and_switch():
     assert operation_reason(_Refuses("xml"), _operation_for("raw")) is None
 
 
-def test_sync_async_twins_derive_identical_ddl():
-    """P4: the two twins must not drift on either DDL statement."""
-    dialect = DummyDialect()
-    for method in ("create_statement", "drop_statement"):
-        sync = getattr(TableDeriver(LongRow, dialect), method)()
-        async_twin = getattr(TableDeriver(AsyncLongRow, dialect), method)()
-        assert sync.to_sql() == async_twin.to_sql()
+def test_sync_async_twins_declare_identical_columns():
+    """P4: the two twins must not drift on the table they map to."""
+    for model, twin in ((LongRow, AsyncLongRow),):
+        assert model.table_name() == twin.table_name()
+        assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+        assert [model.column_name(field) for field in model.ddl_field_names()] == [
+            twin.column_name(field) for field in twin.ddl_field_names()
+        ]

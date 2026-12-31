@@ -20,8 +20,10 @@ try:
 except ImportError:  # pragma: no cover - Python 3.8 fallback
     from typing_extensions import Annotated, ClassVar
 
+from rhosocial.activerecord.backend.expression import ColumnDefinition
 from rhosocial.activerecord.backend.expression.types import (
     BlobType,
+    IntegerType,
     JsonType,
     TextType,
     XmlType,
@@ -30,7 +32,7 @@ from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.base.fields import UseSqlType
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, required
 
 __all__ = [
     "AsyncLongRow",
@@ -104,10 +106,34 @@ _LONG_CONTENT_OPERATIONS = (
     Operation("drop_table"),
 )
 
+def long_rows_columns(dialect):
+    """The ``long_rows`` columns: each declared with its long-content spelling.
+
+    ``length`` on a text/blob column is the minimum the value needs; the
+    dialect rounds up to a tier of its own.  ``markup`` carries ``TextType``
+    here: native XML is a backend-specific spelling, so the shared fixture
+    declares the portable carrier and leaves the native type to the backend's
+    own contract tests.
+    """
+    return [
+        # ``LongRow`` declares no primary key, so ``id`` is a plain column.
+        ColumnDefinition(dialect, "id", IntegerType(dialect)),
+        ColumnDefinition(
+            dialect, "body", TextType(dialect, length=16000), constraints=required(dialect)
+        ),
+        ColumnDefinition(
+            dialect, "raw", BlobType(dialect, length=16000), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "document", JsonType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "markup", TextType(dialect), constraints=required(dialect)),
+    ]
+
+
 LONG_CONTENT_FIXTURES: Tuple[TableFixture, ...] = (
     TableFixture(
         table="long_rows",
         source=LongRow,
         operations=_LONG_CONTENT_OPERATIONS,
+        columns=long_rows_columns,
     ),
 )

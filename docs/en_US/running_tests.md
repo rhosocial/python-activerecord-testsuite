@@ -19,21 +19,21 @@ This section details how to run the `feature` tests. The tests under the `basic`
 
 ### Schema Definition and Fixtures
 
-The test suite defines the requirements for database schemas and test fixtures, but does not handle their creation or management directly. Instead, each topic exposes an **interface** (`interfaces.py`) that backends implement to provide these resources.
+The test suite defines the requirements for database schemas and test fixtures, but does not handle their creation or management directly. Instead, each test directory declares what it needs and the backend's own `conftest.py` provides the schema and fixture setup.
 
-For each test topic (like `basic`), the test suite defines what schema and fixtures are needed. Your backend implementation is responsible for providing the SQL dialect-specific schema creation and fixture management through the required provider interfaces (`setup_*_fixtures` / `async_setup_*_fixtures` and their teardown counterparts).
+For each test directory (like `basic`), the test suite defines the shared fixtures and test bodies. Your backend supplies a `backend_scenario` fixture plus the directory-level `database` / `schema` fixtures, and wires its models through thin `conftest.py` and bridge modules.
 
 ### Test Execution Flow
 
 1. **Discovery**: `pytest` discovers the tests imported into the backend's own `tests/` tree.
-2. **Provider resolution**: Tests request model fixtures (e.g. `user_class`); these fixtures route through the backend's registered provider, which creates the schema and configures the model classes against a live backend.
-3. **Scenario parametrization**: Each backend registers one or more scenarios via its provider (e.g. SQLite `memory`, MySQL `mysql_80`). Tests are parametrized across the registered scenarios; the `--scenarios` option selects a subset.
+2. **Scenario parametrization**: `backend_scenario` is a parametrized fixture (e.g. SQLite `memory`, MySQL `mysql_80`); every test that reaches a `database` fixture runs once per scenario.
+3. **Fixture resolution**: Directory-level fixtures create the schema and configure model classes against the scenario's backend; shared test bodies come from the testsuite through bridge modules.
 4. **Test run**: `test_create_user(user_class)` executes using the fully configured model bound to the scenario's backend.
-5. **Fixture teardown**: The provider tears down fixtures and disconnects in the correct order (data → cursors → connection).
+5. **Fixture teardown**: The directory fixtures tear down in the correct order (data → cursors → connection).
 
 ## [2. PYTHONPATH Configuration](#2-pythonpath-configuration)
 
-**Set `PYTHONPATH` so pytest can import the backend's test utilities.** When running the testsuite from a backend project root, the backend's `tests/` directory contains the provider registry (e.g. `tests/providers/registry.py`) that the testsuite discovers via the `TESTSUITE_PROVIDER_REGISTRY` environment variable. Without `PYTHONPATH=tests`, pytest cannot import this module.
+**Set `PYTHONPATH` so pytest can import the backend's test utilities.** A backend's test tree keeps helper packages such as `support/` under `tests/`; bridge modules and `conftest.py` files import them by top-level name. Without `PYTHONPATH=tests` (or `src:tests`), those imports fail.
 
 ### Why PYTHONPATH is Required
 
@@ -41,13 +41,11 @@ For each test topic (like `basic`), the test suite defines what schema and fixtu
 backend-project/
 ├── src/                    # ← the package under test (importable if installed)
 └── tests/
-    └── providers/registry.py   # ← NOT importable by default; needs PYTHONPATH=tests
+    └── support/            # ← NOT importable by default; needs PYTHONPATH=tests
 ```
 
-The testsuite locates the backend's provider registry through
-`TESTSUITE_PROVIDER_REGISTRY` (default `providers.registry:provider_registry`).
-Without `PYTHONPATH=tests`, python cannot import the `providers` package and the
-run fails with `ImportError: No module named 'providers'`.
+CI uses `PYTHONPATH=src:tests`. Without it, Python cannot import the `support`
+package and the run fails with `ModuleNotFoundError: No module named 'support'`.
 
 ### Platform-Specific Commands
 
@@ -85,11 +83,11 @@ pytest tests/
 
 ```python
 # Error you'll see (when PYTHONPATH=tests is missing):
-ImportError: No module named 'providers'
+ModuleNotFoundError: No module named 'support'
 
 # Solution:
-# Set PYTHONPATH=tests before running pytest so the backend's
-# tests/providers/registry.py can be imported.
+# Set PYTHONPATH=tests (or src:tests) before running pytest so the
+# backend's tests/support package can be imported.
 ```
 
 ### IDE Configuration
@@ -120,7 +118,7 @@ PYTHONPATH=tests
 The test suite is imported by backend packages rather than run on its own.
 Run the tests from a backend project root (e.g. `python-activerecord/`), not
 from this directory. A backend wires the suite into its own `tests/` tree and
-provides `TESTSUITE_PROVIDER_REGISTRY` via its top-level `tests/conftest.py`.
+defines `backend_scenario` in its top-level `tests/conftest.py`.
 
 ### Running the imported tests
 
@@ -198,9 +196,9 @@ This will create a `coverage.xml` file in the project root. You can inspect the 
 
 **Rules:**
 - NEVER import backend-specific modules
-- NEVER write SQL directly (use provider interface)
+- NEVER write SQL directly (use the shared fixtures)
 - NEVER assume database features without declaring capability requirements
-- ALWAYS use fixtures provided by provider
+- ALWAYS use fixtures provided by the suite
 - Capability requirements use exactly two decorators: `requires_protocol` and `requires_functions`
 
 **Example:**
@@ -233,13 +231,13 @@ def test_basic_cte():
 ### For Backend Developers
 
 **Rules:**
-- MUST implement all provider interface methods (both `setup_*_fixtures` and
-  `async_setup_*_fixtures` pairs as supported by the backend).
-- MUST create schema files matching the testsuite structure.
+- MUST define `backend_scenario` and provide the directory-level `database` /
+  `schema` fixtures its test directories declare.
+- MUST create schema setup matching the testsuite structure.
 - MUST import the testsuite into your own `tests/` tree via thin bridge files
   (`from ...testsuite.feature.<topic>.test_x import *`).
 - MUST handle database connection pooling and clean up test data.
-- MUST return tuples from provider methods (even for single model).
+- MUST return tuples from fixture functions (even for a single model).
 - Capability handling is driven by the dialects: `requires_protocol` reads
   Protocol-class support, `requires_functions` reads the
   `suggest_functions().functions` catalogue

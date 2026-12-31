@@ -7,7 +7,7 @@ The tests therefore assert three things:
 
 * the bare model writes no marker at all;
 * the annotated model declares the renames, the adapter and a derived field,
-  yet derives the very same DDL;
+  yet the two models map to the very same columns;
 * both models still round-trip their values on the configured backend.
 
 The sync and async halves differ only in the configured model fixture; the
@@ -18,7 +18,6 @@ from decimal import Decimal
 
 import pytest
 from rhosocial.activerecord.base import DerivedField, UseAdapter, UseColumn
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.field_models import (
     FIELD_VARIANT_FIXTURES,
@@ -74,18 +73,18 @@ class TestFieldVariants:
             getattr(annotated, "discounted", None), DerivedField
         ), "the derived field was dropped"
 
-    def test_variants_share_one_table(self, field_row_class, field_row_annotated_class, database):
-        """Renaming and adapting do not change the derived DDL (P2)."""
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = TableDeriver(field_row_class, dialect).create_statement().to_sql()
-        annotated_ddl = (
-            TableDeriver(field_row_annotated_class, dialect).create_statement().to_sql()
-        )
-        assert bare_ddl == annotated_ddl
+    def test_variants_share_one_table(self, field_row_class, field_row_annotated_class):
+        """Renaming and adapting change no stored column (P2)."""
+        assert field_row_class.table_name() == field_row_annotated_class.table_name()
+        assert [
+            field_row_class.column_name(field) for field in field_row_class.ddl_field_names()
+        ] == [
+            field_row_annotated_class.column_name(field)
+            for field in field_row_annotated_class.ddl_field_names()
+        ]
 
-    def test_sync_async_twins_derive_identical_ddl(
-        self, field_row_class, field_row_annotated_class, database
+    def test_sync_async_twins_declare_identical_columns(
+        self, field_row_class, field_row_annotated_class
     ):
         """A one-sided sync/async drift must fail (P4)."""
         from rhosocial.activerecord.testsuite.feature.basic.fixtures.field_models import (
@@ -93,14 +92,15 @@ class TestFieldVariants:
             AsyncFieldRowAnnotated,
         )
 
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert TableDeriver(field_row_class, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncFieldRow, dialect).create_statement().to_sql()
-        )
-        assert TableDeriver(field_row_annotated_class, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncFieldRowAnnotated, dialect).create_statement().to_sql()
-        )
+        for model, twin in (
+            (field_row_class, AsyncFieldRow),
+            (field_row_annotated_class, AsyncFieldRowAnnotated),
+        ):
+            assert model.table_name() == twin.table_name()
+            assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+            assert [
+                model.column_name(field) for field in model.ddl_field_names()
+            ] == [twin.column_name(field) for field in twin.ddl_field_names()]
 
     def test_both_variants_round_trip_values(
         self, field_row_class, field_row_annotated_class, database

@@ -3,118 +3,50 @@
 本文档详细介绍了测试套件的各种配置选项。
 
 ## 目录
-- [1. 基于接口的配置系统](#1-基于接口的配置系统)
+- [1. ??????](#1-??????)
 - [2. 基于能力的测试选择](#2-基于能力的测试选择)
 
-## [1. 基于接口的配置系统](#1-基于接口的配置系统)
+## [1. 后端如何接入](#1-后端如何接入)
 
-测试套件基于一个灵活的接口系统运行，允许后端实现并提供自己的配置、schema和夹具管理。测试套件定义了需要什么，但后端负责提供实现。
+共享套件是一个 pytest 插件：它通过 `rhosocial-activerecord-testsuite` 包的
+`pytest11` 入口点自动安装，后端只需要依赖该包 —— 不需要 `-p` 参数，也不涉及
+provider 接口。
 
-### 提供者模式实现
+后端用三层薄结构贡献测试树：
 
-提供者模式实现了跨后端的测试重用：
+1. `tests/conftest.py` 定义 `backend_scenario`：一个参数化夹具，为每种后端类与配置
+   （内存、文件、服务器版本……）产出一个场景。
+2. 各级目录的 `conftest.py` 星号导入共享套件自己的 conftest，夹具与声明都来自套件。
+3. 桥接测试模块星号导入共享测试体：
+   `from rhosocial.activerecord.testsuite.feature.<topic>.<group>.test_x import *`。
 
-1. **测试套件定义** 测试逻辑和提供者接口
-2. **后端实现** 提供者以配置模型/schemas
-3. **测试执行** 使用提供者在不同后端上运行相同的测试
-4. **能力检查** 确定哪些测试可以运行
+`backend_scenario` 是后端**唯一**必须实现的契约。套件从不点名后端类、驱动或版本；
+每个使用 `database` 夹具的测试都会按后端的场景参数化。
 
-### 核心提供者接口
+模型夹具分三层：L0 `basic/fixtures/`（模型、适配器、DDL/DML 操作），
+L1 `basic/conftest.py`（按目录配置绑定模型句柄），L2 `<group>/conftest.py`
+（声明、database、schema）。完整布局见 `feature/basic/README.md` 与
+`feature/basic/fixtures/README.md`。
+
+连接信息（host、port、凭据、database）属于后端自己的场景与配置代码，不在测试套件中。
+
+### 目录声明
+
+每个测试目录在 `conftest.py` 中声明一次自己的单元：
 
 ```python
-from abc import ABC, abstractmethod
-from typing import Type, List, Tuple
-from rhosocial.activerecord.model import ActiveRecord
-
-class IQueryProvider(ABC):
-    """查询功能测试的提供者接口。"""
-
-    @abstractmethod
-    def get_test_scenarios(self) -> List[str]:
-        """返回可用的测试场景（例如，'sqlite_memory', 'mysql_80'）。"""
-        pass
-
-    @abstractmethod
-    def setup_order_fixtures(self, scenario_name: str) -> Tuple[Type[ActiveRecord], ...]:
-        """
-        设置订单相关模型 (User, Order, OrderItem)。
-
-        返回:
-            (User, Order, OrderItem) 模型类的元组
-        """
-        pass
-
-    @abstractmethod
-    def teardown_order_fixtures(self, scenario_name: str) -> None:
-        """拆除订单相关夹具（断开连接、删除表）。"""
-        pass
-
-    @abstractmethod
-    async def async_setup_order_fixtures(self, scenario_name: str) -> Tuple[Type[ActiveRecord], ...]:
-        """
-        异步设置订单相关模型。
-
-        返回:
-            (AsyncUser, AsyncOrder, AsyncOrderItem) 模型类的元组
-        """
-        pass
-
-    @abstractmethod
-    async def async_teardown_order_fixtures(self, scenario_name: str) -> None:
-        """异步拆除订单相关夹具。"""
-        pass
+DECLARATION = Declaration(
+    parallel=True,          # 按场景把本目录测试分组给 xdist
+    uses_database=True,     # 本作用域会打开数据库（或完全不打开）
+    requires=(...),         # 夹具所依赖的方言回答
+    purpose=..., passes_means=..., fails_means=...,
+)
 ```
 
-设置与拆除钩子以**成对**方法声明，同步与异步 API 分别声明：
-`setup_*_fixtures` / `teardown_*_fixtures` 以及 `async_setup_*_fixtures` /
-`async_teardown_*_fixtures`。只支持一侧的后端实现对应的一对，另一对保持
-`@abstractmethod`（其 conftest 则只导入受支持的文件）。
-
-### 后端驱动和命名空间
-
-后端通过**provider 注册表**被发现，而非由测试套件的默认配置加载器硬编码：
-
-- 后端在 `tests/providers/registry.py` 中注册其 provider 类。
-- 测试套件通过 `TESTSUITE_PROVIDER_REGISTRY` 环境变量定位该注册表
-  （测试套件的 `conftest.py` 将其默认设为 `providers.registry:provider_registry`，
-  后端可在自身 `tests/conftest.py` 中覆盖它）。
-
-### 必需的后端接口
-
-每个后端必须针对每个主题实现该主题 `interfaces.py` 中定义的 provider 接口
-（schema 创建、夹具生成和配置均属于同一 provider 合约）。该合约是成对的：
-同步为 `setup_*_fixtures` / `teardown_*_fixtures`，异步为
-`async_setup_*_fixtures` / `async_teardown_*_fixtures`。
-
-### 内置 SQLite 支持
-
-测试套件包含对 `rhosocial-activerecord` 附带的 `sqlite` 后端的内置支持。
-SQLite 是参考后端：它提供 provider 实现、场景集合和模型夹具，供其他后端参照。
-
-### Provider 注册表与场景
-
-测试套件通过 **provider 注册表** 将自身与任何特定后端解耦。后端通过注册表模块暴露其 provider 实现，测试套件通过 `TESTSUITE_PROVIDER_REGISTRY` 环境变量定位它（测试套件的 `conftest.py` 默认将其设为 `providers.registry:provider_registry`）。
-
-```bash
-export TESTSUITE_PROVIDER_REGISTRY='tests.providers.registry:provider_registry'
-```
-
-每个 provider 通过 `get_test_scenarios()` 声明一个或多个**场景**（如 `sqlite_memory`、`mysql_80`、`firebird_5`）。测试会跨已注册的场景进行参数化。`--scenarios` pytest 选项可选择其中一部分：
-
-```bash
-pytest --scenarios=sqlite_memory,mysql_80
-```
-
-### 自定义后端配置
-
-要测试您自己的后端，您需要编写一个实现主题接口的 provider，并在后端的 `tests/providers/registry.py` 中注册它。连接详情（主机、端口、凭据、数据库）放在您的 provider 内部，而不再放在测试套件中。然后 `--scenarios` 选项选择要运行的场景。
-
-相关 conftest 选项：
-
-- `--scenarios=<list>` — 要运行的逗号分隔场景名列表。
-- `--scenarios-parallel` / `--no-scenarios-parallel` — 是否将同一测试的场景变体分布到 `pytest-xdist` worker 上（默认 `True`）。
-- `--db-pool-size=<n>` — 每个场景预备的 `test_db_*` 数据库池大小（默认为 worker 数量；`0` 禁用池）。
-- `--serial-group=<name>` — 用于固定串行测试的 `xdist_group` 名称。
+`parallel=True` 会按 `(directory, scenario)` 添加 `xdist_group`；并行运行必须使用
+`--dist=loadgroup`。`uses_database` 默认为 `False`；未声明的作用域若请求
+`database` / `schema` / `database_config`，会在收集阶段被拒绝。数据库名由
+`feature/` / `benchmark/` 之下的路径推导，因此两个目录不会撞到同一个 schema。
 
 ## [2. 基于能力的测试选择](#2-基于能力的测试选择)
 
@@ -190,7 +122,7 @@ sequenceDiagram
 
 ### 运行时 vs 收集时检查
 
-能力检查在**运行时**进行，即 provider 配置后端之后，因为后端能力只有在 provider 配置的模型针对某一场景绑定到实时后端之后才可用。
+能力检查在**运行时**进行，即目录级夹具配置后端之后，因为后端能力只有在已配置的模型针对某一场景绑定到实时后端之后才可用。
 
 - 主题级 `conftest.py` 在测试执行期间读取标记
   (`request.node.get_closest_marker(...)`)，并内联跳过测试。
@@ -199,13 +131,13 @@ sequenceDiagram
 ### 夹具 vs 原始对象访问模式
 
 **复合夹具返回模式：**
-当夹具返回模型元组（如 `order_fixtures` 返回 `(User, Order, OrderItem)`）时，provider 的 `setup_*_fixtures` 方法即对于单个模型也必须返回元组，以便测试代码可以一致地索引它。
+当夹具返回模型元组（如 `order_fixtures` 返回 `(User, Order, OrderItem)`）时，夹具即使对于单个模型也必须返回元组，以便测试代码可以一致地索引它。
 
-provider 方法因此应始终返回元组：
+夹具函数因此应始终返回元组：
 
 ```python
 # 正确 — 始终是元组，即使对于单个模型
-def setup_tree_fixtures(self, scenario):
-    Node = self._configure_node(scenario)
+def tree_models(scenario):
+    Node = configure_node(scenario)
     return (Node,)
 ```

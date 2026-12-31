@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/testsuite/feature/ddl/fixtures/models.py
-"""DDL derivation fixture models."""
+"""DDL declaration fixture models."""
 from rhosocial.activerecord.field import IntegerPKMixin
 
 import sys

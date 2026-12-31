@@ -4,15 +4,14 @@
 ``UseColumn``, ``UseAdapter`` and ``UseColumnType`` change how a value is
 mapped, not the stored columns, so both models bind to one ``adapter_rows``
 table.  The tests assert that the bare model writes no marker, that the
-annotated model declares the rename/adapter/column class yet derives the same
-DDL, and that the adapted value still round-trips.
+annotated model declares the rename/adapter/column class yet maps to the same
+columns, and that the adapted value still round-trips.
 
 Sync and async halves share one mixin per variant (P4).
 """
 
 import pytest
 from rhosocial.activerecord.base import UseAdapter, UseColumn, UseColumnType
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -67,20 +66,18 @@ class TestTypeAdapterVariants:
         assert UseColumnType in annotations, "scaled lost its UseColumnType"
         assert annotated.column_type("scaled") is not None
 
-    def test_variants_share_one_table(
-        self, adapter_row_class, adapter_row_annotated_class, database
-    ):
-        """Renaming and adapting do not change the derived DDL (P2)."""
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = TableDeriver(adapter_row_class, dialect).create_statement().to_sql()
-        annotated_ddl = (
-            TableDeriver(adapter_row_annotated_class, dialect).create_statement().to_sql()
-        )
-        assert bare_ddl == annotated_ddl
+    def test_variants_share_one_table(self, adapter_row_class, adapter_row_annotated_class):
+        """Renaming and adapting change no stored column (P2)."""
+        assert adapter_row_class.table_name() == adapter_row_annotated_class.table_name()
+        assert [
+            adapter_row_class.column_name(field) for field in adapter_row_class.ddl_field_names()
+        ] == [
+            adapter_row_annotated_class.column_name(field)
+            for field in adapter_row_annotated_class.ddl_field_names()
+        ]
 
-    def test_sync_async_twins_derive_identical_ddl(
-        self, adapter_row_class, adapter_row_annotated_class, database
+    def test_sync_async_twins_declare_identical_columns(
+        self, adapter_row_class, adapter_row_annotated_class
     ):
         """A one-sided sync/async drift must fail (P4)."""
         from rhosocial.activerecord.testsuite.feature.basic.fixtures.type_adapter_models import (
@@ -88,14 +85,15 @@ class TestTypeAdapterVariants:
             AsyncAdapterRowAnnotated,
         )
 
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert TableDeriver(adapter_row_class, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncAdapterRow, dialect).create_statement().to_sql()
-        )
-        assert TableDeriver(adapter_row_annotated_class, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncAdapterRowAnnotated, dialect).create_statement().to_sql()
-        )
+        for model, twin in (
+            (adapter_row_class, AsyncAdapterRow),
+            (adapter_row_annotated_class, AsyncAdapterRowAnnotated),
+        ):
+            assert model.table_name() == twin.table_name()
+            assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+            assert [
+                model.column_name(field) for field in model.ddl_field_names()
+            ] == [twin.column_name(field) for field in twin.ddl_field_names()]
 
     def test_both_variants_round_trip_values(
         self, adapter_row_class, adapter_row_annotated_class, database

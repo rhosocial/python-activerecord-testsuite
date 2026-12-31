@@ -20,17 +20,22 @@ from decimal import Decimal
 from typing import Literal, Optional, Tuple
 
 from pydantic import Field, field_validator, model_validator
+from rhosocial.activerecord.backend.expression import ColumnConstraint, ColumnDefinition
+from rhosocial.activerecord.backend.expression.statements import ColumnPrimaryKeyConstraint
 from rhosocial.activerecord.backend.expression.types import (
     DecimalType,
     IntegerType,
     TextType,
+    TimestampType,
+    VarCharType,
 )
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.base.fields import UseSqlType
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, required
 from .user_models import ValidatedUser
 
 try:
@@ -129,7 +134,7 @@ class PlainValidatedRowFields:
 class ValidatedRowFields:
     """Annotated fields: Pydantic constraints and validators.
 
-    No storage declaration is added, so this model derives the very same
+    No storage declaration is added, so this model maps to the very same
     ``validated_rows`` table as :class:`PlainValidatedRowFields`.  The test
     compares what each model accepts, not how it stores the value.
     """
@@ -180,9 +185,94 @@ class AsyncValidatedRow(ValidatedRowFields, AsyncActiveRecord):
 # --- Module-level definitions for TypeAdapterTest and YesOrNoBooleanAdapter ---
 
 _OPS = (Operation("create_table"), Operation("insert"), Operation("drop_table"))
+
+
+def validated_users_columns(dialect):
+    """The ``validated_users`` columns the validation group writes."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect, "username", VarCharType(dialect, 191), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "email", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "age", IntegerType(dialect)),
+    ]
+
+
+def pydantic_validated_models_columns(dialect):
+    """The ``pydantic_validated_models`` columns, with the declared decimal."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(dialect, "code", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "quantity", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "step_count", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect,
+            "price",
+            DecimalType(dialect, precision=12, scale=4),
+            constraints=required(dialect),
+        ),
+        ColumnDefinition(
+            dialect, "start_at", TimestampType(dialect, precision=3), constraints=required(dialect)
+        ),
+        ColumnDefinition(
+            dialect, "end_at", TimestampType(dialect, precision=3), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "status", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "normalized_name", VarCharType(dialect, 191), constraints=required(dialect)
+        ),
+        ColumnDefinition(
+            dialect, "created_token", VarCharType(dialect, 191), constraints=required(dialect)
+        ),
+    ]
+
+
+def validated_rows_columns(dialect):
+    """The ``validated_rows`` columns shared by the bare and annotated variants."""
+    return [
+        # ``PlainValidatedRow`` declares no primary key, so ``id`` is a plain column.
+        ColumnDefinition(dialect, "id", IntegerType(dialect)),
+        ColumnDefinition(dialect, "code", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "quantity", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "price", DecimalType(dialect, precision=18, scale=4), constraints=required(dialect)),
+        ColumnDefinition(dialect, "label", VarCharType(dialect, 191), constraints=required(dialect)),
+    ]
+
+
 VALIDATION_FIXTURES = (
-    TableFixture(table="validated_users", source=ValidatedUser, operations=_OPS),
-    TableFixture(table="pydantic_validated_models", source=PydanticValidatedModel, operations=_OPS),
+    TableFixture(
+        table="validated_users",
+        source=ValidatedUser,
+        operations=_OPS,
+        columns=validated_users_columns,
+    ),
+    TableFixture(
+        table="pydantic_validated_models",
+        source=PydanticValidatedModel,
+        operations=_OPS,
+        columns=pydantic_validated_models_columns,
+    ),
 )
 
 _VALIDATION_COLUMN_SWITCHES = (
@@ -201,6 +291,7 @@ VALIDATION_VARIANT_FIXTURES: Tuple[TableFixture, ...] = (
         table="validated_rows",
         source=PlainValidatedRow,
         operations=_OPS + _VALIDATION_COLUMN_OPS,
+        columns=validated_rows_columns,
     ),
 )
 

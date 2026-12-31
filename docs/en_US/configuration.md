@@ -6,134 +6,55 @@ This document details the various configuration options available for the test s
 - [1. Interface-Based Configuration System](#1-interface-based-configuration-system)
 - [2. Capability-Based Test Selection](#2-capability-based-test-selection)
 
-## [1. Interface-Based Configuration System](#1-interface-based-configuration-system)
+## [1. How a Backend Plugs In](#1-how-a-backend-plugs-in)
 
-The test suite operates based on a flexible interface system that allows backends to implement and provide their own configuration, schema, and fixture management. The test suite defines what's needed, but backends are responsible for providing the implementation.
+The shared suite is a pytest plugin: it installs itself through the
+`rhosocial-activerecord-testsuite` package's `pytest11` entry point, so a backend
+only has to depend on the package -- no `-p` flag and no provider interfaces are
+involved.
 
-### Provider Pattern Implementation
+A backend contributes a test tree with three thin layers:
 
-The provider pattern enables test reuse across backends:
+1. `tests/conftest.py` defines `backend_scenario`, a parametrized fixture that
+   yields one scenario per backend class and configuration (in-memory,
+   file-based, server versions, ...).
+2. Directory-level `conftest.py` files star-import the shared suite's own
+   conftest, so fixtures and declarations come from the suite.
+3. Bridge test modules star-import the shared test bodies:
+   `from rhosocial.activerecord.testsuite.feature.<topic>.<group>.test_x import *`.
 
-1. **Testsuite defines** test logic and provider interface
-2. **Backend implements** provider to configure models/schemas
-3. **Test execution** uses provider to run same tests on different backends
-4. **Capability checking** determines which tests can run
+`backend_scenario` is the **only** contract a backend must implement. The suite
+never names a backend class, driver or version; every test that reaches a
+`database` fixture is parametrized over the backend's scenarios.
 
-### Core Provider Interface
+Model fixtures are layered: L0 `basic/fixtures/` (models, adapters, DDL/DML
+operations), L1 `basic/conftest.py` (model handles configured against the
+directory's config), L2 `<group>/conftest.py` (declaration, database, schema).
+See `feature/basic/README.md` and `feature/basic/fixtures/README.md` for the
+full layout.
+
+Connection details (host, port, credentials, database) live in the backend's
+own scenario and configuration code, not in the testsuite.
+
+### Directory declarations
+
+Each test directory declares its unit once in `conftest.py`:
 
 ```python
-from abc import ABC, abstractmethod
-from typing import Type, List, Tuple
-from rhosocial.activerecord.model import ActiveRecord
-
-class IQueryProvider(ABC):
-    """Provider interface for query feature tests."""
-
-    @abstractmethod
-    def get_test_scenarios(self) -> List[str]:
-        """Return available test scenarios (e.g., 'sqlite_memory', 'mysql_80')."""
-        pass
-
-    @abstractmethod
-    def setup_order_fixtures(self, scenario_name: str) -> Tuple[Type[ActiveRecord], ...]:
-        """
-        Setup order-related models (User, Order, OrderItem).
-
-        Returns:
-            Tuple of (User, Order, OrderItem) model classes
-        """
-        pass
-
-    @abstractmethod
-    def teardown_order_fixtures(self, scenario_name: str) -> None:
-        """Tear down order-related fixtures (disconnect, drop tables)."""
-        pass
-
-    @abstractmethod
-    async def async_setup_order_fixtures(self, scenario_name: str) -> Tuple[Type[ActiveRecord], ...]:
-        """
-        Async setup of order-related models.
-
-        Returns:
-            Tuple of (AsyncUser, AsyncOrder, AsyncOrderItem) model classes
-        """
-        pass
-
-    @abstractmethod
-    async def async_teardown_order_fixtures(self, scenario_name: str) -> None:
-        """Async teardown of order-related fixtures."""
-        pass
+DECLARATION = Declaration(
+    parallel=True,          # group this directory's tests per scenario for xdist
+    uses_database=True,     # this scope opens a database (or nothing at all)
+    requires=(...),         # dialect answers the fixtures depend on
+    purpose=..., passes_means=..., fails_means=...,
+)
 ```
 
-Setup and teardown hooks are declared as **paired** methods, separately for
-the sync and async APIs: `setup_*_fixtures` / `teardown_*_fixtures` and
-`async_setup_*_fixtures` / `async_teardown_*_fixtures`. A backend that only
-supports one side implements the corresponding pair and leaves the other pair
-`@abstractmethod` (its conftest then imports only the supported files).
-
-### Backend Drivers and Namespaces
-
-Backends are discovered through the **provider registry**, not hard-coded by
-the test suite:
-
-- A backend registers its provider classes in `tests/providers/registry.py`.
-- The test suite locates that registry through the
-  `TESTSUITE_PROVIDER_REGISTRY` environment variable (the testsuite
-  `conftest.py` defaults it to `providers.registry:provider_registry`; a
-  backend may override it in its own `tests/conftest.py`).
-
-### Required Backend Interfaces
-
-Each backend must implement, per topic, the provider interface defined in that
-topic's `interfaces.py` (schema creation, fixture generation, and
-configuration are all part of the same provider contract). The contract is
-paired: `setup_*_fixtures` / `teardown_*_fixtures` for sync and
-`async_setup_*_fixtures` / `async_teardown_*_fixtures` for async.
-
-### Built-in SQLite Support
-
-The test suite includes built-in support for testing the `sqlite` backend
-that ships with `rhosocial-activerecord`. SQLite is the reference backend:
-it provides the provider implementations, scenario set, and model fixtures
-that other backends mirror.
-
-### Provider Registry and Scenarios
-
-The testsuite decouples itself from any specific backend through a
-**provider registry**. A backend exposes its provider implementations via a
-registry module, and the testsuite locates it through the
-`TESTSUITE_PROVIDER_REGISTRY` environment variable (the testsuite `conftest.py`
-defaults it to `providers.registry:provider_registry`).
-
-```bash
-export TESTSUITE_PROVIDER_REGISTRY='tests.providers.registry:provider_registry'
-```
-
-Each provider advertises one or more **scenarios** (e.g. `sqlite_memory`,
-`mysql_80`, `firebird_5`) via `get_test_scenarios()`. Tests are parametrized
-across the registered scenarios. The `--scenarios` pytest option selects a
-subset:
-
-```bash
-pytest --scenarios=sqlite_memory,mysql_80
-```
-
-### Custom Backend Configuration
-
-To test your own backend, you write a provider that implements the topic
-interfaces and register it in your backend's `tests/providers/registry.py`.
-Connection details (host, port, credentials, database) live inside your
-provider, not in the testsuite. The `--scenarios` option then selects which of
-your scenarios to run.
-
-Related conftest options:
-
-- `--scenarios=<list>` — comma-separated scenario names to run.
-- `--scenarios-parallel` / `--no-scenarios-parallel` — distribute scenario
-  variants of a test across `pytest-xdist` workers (`default: True`).
-- `--db-pool-size=<n>` — number of pooled `test_db_*` databases prepared per
-  scenario (defaults to the number of workers; `0` disables pooling).
-- `--serial-group=<name>` — `xdist_group` name used to pin serial tests.
+`parallel=True` adds an `xdist_group` keyed by `(directory, scenario)`;
+parallel runs must use `--dist=loadgroup`. `uses_database` defaults to `False`,
+and a test that requests `database` / `schema` / `database_config` from an
+undeclared scope is refused at collection time. The database name is derived
+from the path below `feature/` / `benchmark/`, so two directories cannot collide
+on one schema.
 
 ## [2. Capability-Based Test Selection](#2-capability-based-test-selection)
 
@@ -216,9 +137,9 @@ sequenceDiagram
 
 ### Runtime vs Collection-Time Checking
 
-Capability checks happen at **runtime**, after the backend is configured by the
-provider, because backend capabilities are only available once the
-provider-configured models are bound to a live backend for a given scenario.
+Capability checks happen at **runtime**, after the directory fixtures have
+configured the backend, because backend capabilities are only available once
+the configured models are bound to a live backend for a given scenario.
 
 - Topic-level `conftest.py` reads the marker during test execution
   (`request.node.get_closest_marker(...)`) and skips the test inline.
@@ -230,15 +151,14 @@ provider-configured models are bound to a live backend for a given scenario.
 
 **Composite Fixtures Return Pattern:**
 When fixtures return tuples of models (like `order_fixtures` returns
-`(User, Order, OrderItem)`), the provider's `setup_*_fixtures` method must
-return a tuple even for a single model, so the consuming test can index it
-consistently.
+`(User, Order, OrderItem)`), the fixture must return a tuple even for a single
+model, so the consuming test can index it consistently.
 
-Provider methods should therefore always return a tuple:
+Fixture functions should therefore always return a tuple:
 
 ```python
 # Correct — always a tuple, even for a single model
-def setup_tree_fixtures(self, scenario):
-    Node = self._configure_node(scenario)
+def tree_models(scenario):
+    Node = configure_node(scenario)
     return (Node,)
 ```

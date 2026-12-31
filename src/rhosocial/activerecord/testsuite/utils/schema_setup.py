@@ -13,9 +13,9 @@ Table selection is purely capability-based: no backend name is ever consulted.
 
 Two fixture shapes are accepted: the per-topic ``Definition`` objects that
 carry ready-made DDL statements, and the ``basic`` feature's ``TableFixture``
-objects that carry only a model in ``source``. :func:`adapt_model_fixtures`
-bridges the latter, so every directory can share the same create-once /
-truncate-between-tests machinery.
+objects, which supply their own column/constraint builders.  A model is not a
+DDL source, so :func:`adapt_model_fixtures` only turns what a fixture declares
+into the statements these helpers execute -- it derives nothing.
 """
 
 from typing import Callable, Iterable, Optional
@@ -23,7 +23,6 @@ from typing import Callable, Iterable, Optional
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.expression import CreateTableOptions
 from rhosocial.activerecord.backend.expression.statements import TruncateStatement
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 __all__ = [
     "adapt_model_fixtures",
@@ -76,30 +75,30 @@ def _create_table(database, fixture, options) -> None:
         database.execute(*index.to_sql(), options=options)
 
 
-class _ModelFixture:
-    """Definition-shaped adapter around a basic-feature ``TableFixture``.
+class _FixtureTables:
+    """Definition-shaped view of a basic-feature ``TableFixture``.
 
-    ``TableFixture`` names its DDL source as a model, not as ready-made
-    statements, so the statements are built once here and reused by both the
-    session-create and the per-test-reset helpers.
+    The fixture supplies its DDL as builders; the statements they declare are
+    built once here and reused by both the session-create and the per-test
+    reset helpers.  Nothing is inferred from the fixture's model.
     """
 
     def __init__(self, dialect, fixture) -> None:
-        deriver = TableDeriver(fixture.source, dialect)
-        self.create_table = deriver.create_statement()
-        self.drop_table = deriver.drop_statement()
-        self.create_indexes = tuple(deriver.create_index_statements())
+        self.create_table = fixture.create_statement(dialect)
+        self.create_indexes = fixture.create_index_statements(dialect)
+        self.drop_table = fixture.drop_statement(dialect)
 
 
 def adapt_model_fixtures(database, fixtures: Iterable):
     """Adapt ``TableFixture`` objects for the capability-driven helpers.
 
     Projection fixtures (``source is None``) are skipped, matching what
-    ``create_schema`` / ``drop_schema`` did for them.
+    ``create_schema`` / ``drop_schema`` did for them.  A fixture that names a
+    model but declares no columns is refused by name, not derived.
     """
     dialect = database.dialect
     return tuple(
-        _ModelFixture(dialect, fixture) for fixture in fixtures if fixture.source is not None
+        _FixtureTables(dialect, fixture) for fixture in fixtures if fixture.source is not None
     )
 
 

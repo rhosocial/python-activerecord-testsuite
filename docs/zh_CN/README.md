@@ -16,7 +16,7 @@
 - **真实场景测试**：模拟复杂的业务逻辑，测试不同组件之间的交互。
 - **性能基准测试**：衡量和比较不同后端之间的性能指标。
 
-**重要**：此测试套件仅包含测试逻辑，不包含环境准备，如夹具或数据库schema。相反，它提供了**接口**，后端应实现这些接口以提供这些资源。每个后端实现都有责任根据提供的接口创建和管理自己的测试环境。
+**重要**：此测试套件仅包含测试逻辑与共享夹具契约，不管理您的数据库环境。后端需为自己的测试环境提供 `backend_scenario`、目录级夹具与 schema 设置。后端建议契约记录在 `src/rhosocial/activerecord/testsuite/feature/backend/suggestion/README.md`。
 
 ### 架构概述
 
@@ -37,8 +37,8 @@ graph TB
 
     subgraph "后端开发者职责" 
         direction TB
-        PROVIDER[实现测试提供者<br/>- 设置数据库schema<br/>- 配置测试模型<br/>- 提供夹具]
-        SCHEMA[SQL Schema创建<br/>- 创建后端特定<br/>  schema文件<br/>- 匹配测试套件结构]
+        PROVIDER[定义 backend_scenario<br/>- 参数化后端类<br/>- 提供配置工厂<br/>- 重置数据库]
+        SCHEMA[目录级夹具<br/>- 设置数据库 schema<br/>- 配置测试模型<br/>- 提供共享夹具]
         REPORT[生成兼容性报告<br/>- 运行标准化测试<br/>- 追踪兼容性分数]
     end
 
@@ -46,7 +46,7 @@ graph TB
         direction TB
         TESTDEF[测试定义<br/>- 编写后端无关的<br/>  测试函数<br/>- 定义测试合约<br/>- 提供测试工具]
         MARKER[测试标记<br/>- 标准pytest标记<br/>- 分类系统<br/>- 功能识别]
-        UTIL[测试工具<br/>- Schema生成器<br/>- 帮助函数<br/>- 提供者接口]
+        UTIL[测试工具<br/>- 共享 conftest 夹具<br/>- 帮助函数<br/>- 声明]
     end
 
     %% 关系箭头
@@ -76,12 +76,12 @@ graph TB
 graph LR
     subgraph "测试套件层"
         TEST[测试函数<br/>后端无关逻辑]
-        IFACE[提供者接口<br/>合约定义]
+        IFACE[共享 conftest 与夹具<br/>合约定义]
         CAPS[能力标记<br/>requires_protocol / requires_functions]
     end
     
     subgraph "后端层"
-        PROV[提供者实现<br/>模型设置&夹具]
+        PROV[backend_scenario +<br/>目录级夹具]
         SCHEMA[SQL Schemas<br/>数据库结构]
         DIALECT[方言<br/>Protocol & 支持的函数]
     end
@@ -104,74 +104,73 @@ graph LR
 
 #### 测试套件作者必须：
 - 编写后端无关的测试逻辑
-- 定义提供者接口
-- 创建测试夹具和工具
-- 永远不要假设后端特定功能
-- 永远不要在测试中直接编写SQL
-- 使用 `requires_protocol` / `requires_functions` 记录所需能力
+- 定义共享夹具与目录声明
+- 每个测试体只保留一份；后端只桥接，不复制断言
+- 绝不假设后端特定功能
+- 绝不在测试中直接写 SQL
+- 用 `requires_protocol` / `requires_functions` 记录所需能力
 
 #### 后端开发者必须：
-- 实现提供者接口（成对的 `setup_*_fixtures` / `async_setup_*_fixtures`）
-- 创建后端特定的schema文件
-- 处理数据库连接/清理
-- 通过薄桥文件将测试套件导入自身的 `tests/` 树中
-- 将 `TESTSUITE_PROVIDER_REGISTRY` 指向您的 provider 注册表
+- 定义 `backend_scenario`（唯一必需的契约）
+- 提供目录级的 `database` / `schema` 夹具
+- 在测试套件需要时创建后端特定的 schema 设置
+- 处理数据库连接与清理
+- 通过轻量桥接文件把测试套件导入自己的 `tests/` 树
 
-### 提供者职责
+### 夹具职责
 
-提供者设计模式是测试套件的核心。每个后端必须实现一个提供者来处理：
+后端实现的是夹具层。`backend_scenario` 是参数化夹具：每个参数是一个场景
+（后端类、配置工厂、数据库重置）。目录级 `conftest.py` 随后提供：
 
-1. **环境准备**（Setup）：
-   - 创建数据库schema（表、索引、约束）
+1. **环境准备**（setup）：
+   - 创建数据库 schema（表、索引、约束）
    - 建立数据库连接
-   - 使用后端特定实现配置测试模型
+   - 用后端特定的实现配置测试模型
 
-2. **环境清理**（Teardown）：
+2. **环境清理**（teardown）：
    - 删除测试表
    - 正确关闭游标
    - 断开数据库连接
 
 **关键：清理顺序**
 
-提供者必须按正确顺序处理清理以避免问题：
+必须按正确顺序清理，否则会出现问题：
 
 ```
 正确顺序：
-1. 执行 DROP TABLE 语句（清理数据）
+1. 执行 DROP TABLE（清理数据）
 2. 关闭所有游标
 3. 断开数据库连接
 
 错误顺序：
 1. 先断开连接  ❌
-2. 然后尝试清理  ❌ (连接已关闭！)
+2. 再尝试清理  ❌（连接已经关闭！）
 ```
 
-**为什么这很重要：**
+**为什么重要：**
 
 不同后端有不同要求：
 
-- **MySQL 异步**：在游标之前关闭连接可能导致 `RuntimeError: Set changed size during iteration`（由于 WeakSet 在迭代过程中被修改）
-- **表冲突**：不删除表可能导致"表已存在"错误
-- **数据污染**：不清理可能导致上下文相关测试失败
-- **连接问题**：不当清理可能留下悬空连接，导致资源耗尽
+- **MySQL 异步**：在游标之前关闭连接可能触发 `RuntimeError: Set changed size during iteration`（WeakSet 在迭代中被修改）
+- **表冲突**：不删表会导致 "table already exists" 错误
+- **数据污染**：不清理会让依赖上下文的测试失败
+- **连接问题**：清理不当会留下悬挂连接，耗尽资源
 
-**实现示例：**
+**实现形态：**
 
 ```python
-async def async_teardown_order_fixtures(self, scenario_name: str):
-    """正确的清理顺序：先数据，后游标，最后断开连接。"""
-    # 步骤 1：删除表（连接仍然存活时）
-    for table in tables_to_drop:
-        await self._backend.execute(f"DROP TABLE IF EXISTS {table}")
-    
-    # 步骤 2：显式关闭游标（断开连接之前）
-    connection = self._backend._connection
-    if connection is not None:
-        for cursor in list(connection._cursors):
-            await cursor.close()
-    
-    # 步骤 3：断开连接（最后一步）
-    await self._backend.disconnect()
+@pytest.fixture
+def schema(backend_scenario):
+    backend = backend_scenario.backend_class(
+        connection_config=backend_scenario.make_config("")
+    )
+    backend.connect()
+    try:
+        create_tables(backend)
+        yield backend
+    finally:
+        drop_tables(backend)   # 先处理数据
+        backend.disconnect()   # 最后断开连接
 ```
 
 ### 分工
@@ -179,10 +178,10 @@ async def async_teardown_order_fixtures(self, scenario_name: str):
 | 组件 | 测试套件 | 后端 |
 |-----------|-----------|---------|
 | 测试逻辑 | ✅ 定义 | 使用 |
-| SQL schemas | 提供模板 | ✅ 实现 |
-| 数据库设置 | 定义接口 | ✅ 实现 |
-| 模型配置 | 定义夹具 | ✅ 提供模型 |
-| 清理/拆除 | 定义钩子 | ✅ 实现 |
+| 共享夹具与声明 | ✅ 定义 | 消费 |
+| 数据库设置 | 定义契约 | ✅ 实现 |
+| 模型配置 | 定义共享模型 | ✅ 提供后端模型 |
+| 清理/拆卸 | 定义契约 | ✅ 实现 |
 | 能力处理 | 通过 `requires_protocol` / `requires_functions` 定义要求 | ✅ 实现方言协议与函数 |
 
 ## [2. 后端开发者入门](#2-后端开发者入门)
@@ -193,7 +192,7 @@ async def async_teardown_order_fixtures(self, scenario_name: str):
 
 - 一个可工作的数据库后端实现，它继承自 `rhosocial.activerecord.backend.StorageBackend`。
 - 您的后端包应该可以在测试环境中安装。
-- 您的后端必须实现用于提供测试夹具和数据库schema的所需接口。
+- 您的后端必须定义 `backend_scenario`，并提供测试套件声明的目录级夹具与 schema 设置。
 
 ### 安装
 

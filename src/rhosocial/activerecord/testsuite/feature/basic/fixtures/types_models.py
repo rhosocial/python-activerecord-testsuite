@@ -4,8 +4,8 @@
 Two variants of one set of Python field types:
 
 * ``TypedUser`` / ``AsyncTypedUser`` (``typed_users``) write only Python type
-  annotations.  Storage is whatever the dialect suggests -- the executable
-  form of the "write a class and get a table" promise.
+  annotations.  The fixture supplies the portable storage each Python type is
+  given -- the executable form of the "write a class and get a table" promise.
 * ``TypedUserAnnotated`` / ``AsyncTypedUserAnnotated``
   (``typed_users_annotated``) state every storage concept, constraint, index
   and comment from README section 4, so a test can tell what a declaration
@@ -13,29 +13,36 @@ Two variants of one set of Python field types:
 
 Identity is not a variant axis (F11): ``Optional[int]`` plus the framework's
 ``pk_auto_generated()`` default is the whole primary-key declaration on both
-sides.  Sync and async pairs share one field mixin per variant (P4), so a
-single declaration cannot drift between the two twins.
+sides, and the fixture asks the dialect for the mechanism through
+``column_parts``.  Sync and async pairs share one field mixin per variant (P4),
+so a single declaration cannot drift between the two twins.
 """
 
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import ClassVar, Optional, Tuple
 
+from rhosocial.activerecord.backend.expression import ColumnConstraint, ColumnDefinition
+from rhosocial.activerecord.backend.expression.objects import Index, Table
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefaultConstraint,
+    ColumnPrimaryKeyConstraint,
     ColumnUniqueConstraint,
+    CreateIndexStatement,
 )
 from rhosocial.activerecord.backend.expression.types import (
     BooleanType,
     DateType,
     DecimalType,
+    DoubleType,
     FloatType,
     IntegerType,
     TextType,
-    TimestampType,
     TimeType,
+    TimestampType,
     VarCharType,
 )
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.base.fields import UseComment, UseConstraint, UseIndex, UseSqlType
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
@@ -45,7 +52,7 @@ try:
 except ImportError:  # pragma: no cover - Python 3.8 baseline
     from typing_extensions import Annotated
 
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, required
 
 __all__ = [
     "TYPES_FIXTURES",
@@ -182,12 +189,109 @@ _COLUMN_OPS = tuple(
     for column, switch in _COLUMN_SWITCHES
 )
 
+def typed_users_columns(dialect):
+    """The ``typed_users`` columns: one portable type per Python type."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(dialect, "flag", BooleanType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "count", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "amount", DecimalType(dialect, precision=18, scale=4), constraints=required(dialect)),
+        ColumnDefinition(dialect, "ratio", DoubleType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "label", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "born_on", DateType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "wakes_at", TimeType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "seen_at", TimestampType(dialect, precision=3), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "note", TextType(dialect)),
+    ]
+
+
+def typed_users_annotated_columns(dialect):
+    """The ``typed_users_annotated`` columns: storage, constraints and index."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect,
+            "flag",
+            BooleanType(dialect),
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnDefaultConstraint(dialect, value=False)),
+                *required(dialect),
+            ],
+        ),
+        ColumnDefinition(dialect, "count", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "amount", DecimalType(dialect, precision=12, scale=2), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "ratio", FloatType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect,
+            "label",
+            VarCharType(dialect, 64),
+            constraints=[
+                ColumnConstraint(
+                    dialect,
+                    branch=ColumnUniqueConstraint(dialect),
+                    name="uq_typed_users_annotated_label",
+                ),
+                *required(dialect),
+            ],
+        ),
+        ColumnDefinition(dialect, "born_on", DateType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "wakes_at", TimeType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "seen_at", TimestampType(dialect, precision=3), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "note", TextType(dialect)),
+    ]
+
+
+def typed_users_annotated_indexes(dialect):
+    """The one index ``typed_users_annotated`` declares on ``label``."""
+    return [
+        CreateIndexStatement(
+            dialect,
+            index=Index(dialect, "ix_typed_users_annotated_label"),
+            table=Table(dialect, "typed_users_annotated"),
+            columns=["label"],
+        )
+    ]
+
+
 TYPES_FIXTURES: Tuple[TableFixture, ...] = (
-    TableFixture(table="typed_users", source=TypedUser, operations=_OPS + _COLUMN_OPS),
+    TableFixture(
+        table="typed_users",
+        source=TypedUser,
+        operations=_OPS + _COLUMN_OPS,
+        columns=typed_users_columns,
+    ),
     TableFixture(
         table="typed_users_annotated",
         source=TypedUserAnnotated,
         operations=_OPS + _COLUMN_OPS,
+        columns=typed_users_annotated_columns,
+        indexes=typed_users_annotated_indexes,
     ),
 )
 
@@ -240,6 +344,31 @@ _MICROSECOND_OPS = (
     Operation("drop_table", requires_on=("supports_microsecond_timestamp",)),
 )
 
+def microsecond_rows_columns(dialect):
+    """The ``microsecond_rows`` columns: one six-digit timestamp probe."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect, "precise_at", TimestampType(dialect, precision=6), constraints=required(dialect)
+        ),
+    ]
+
+
 MICROSECOND_FIXTURES: Tuple[TableFixture, ...] = (
-    TableFixture(table="microsecond_rows", source=MicrosecondRow, operations=_MICROSECOND_OPS),
+    TableFixture(
+        table="microsecond_rows",
+        source=MicrosecondRow,
+        operations=_MICROSECOND_OPS,
+        columns=microsecond_rows_columns,
+    ),
 )

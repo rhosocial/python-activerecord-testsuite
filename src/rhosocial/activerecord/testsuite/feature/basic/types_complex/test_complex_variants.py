@@ -23,7 +23,6 @@ from rhosocial.activerecord.backend.expression.types import (
     IntervalType,
     XmlType,
 )
-from rhosocial.activerecord.base.derivation import TableDeriver
 from rhosocial.activerecord.base.fields import UseAdapter, UseColumnType, UseSqlType
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
@@ -147,15 +146,17 @@ def test_annotated_declares_section5_annotations():
     assert isinstance(annotated.column_data_type("markup").data_types[0], XmlType)
 
 
-def test_sync_async_twins_derive_identical_ddl(database, schema):
+def test_sync_async_twins_declare_identical_columns():
     """A one-sided sync/async drift must fail (P4)."""
-    dialect = database.dialect
-    assert TableDeriver(ComplexRow, dialect).create_statement().to_sql() == (
-        TableDeriver(AsyncComplexRow, dialect).create_statement().to_sql()
-    )
-    assert TableDeriver(ComplexRowAnnotated, dialect).create_statement().to_sql() == (
-        TableDeriver(AsyncComplexRowAnnotated, dialect).create_statement().to_sql()
-    )
+    for model, twin in (
+        (ComplexRow, AsyncComplexRow),
+        (ComplexRowAnnotated, AsyncComplexRowAnnotated),
+    ):
+        assert model.table_name() == twin.table_name()
+        assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+        assert [model.column_name(field) for field in model.ddl_field_names()] == [
+            twin.column_name(field) for field in twin.ddl_field_names()
+        ]
 
 
 def test_both_variants_round_trip_values(complex_bare_class, complex_annotated_class):

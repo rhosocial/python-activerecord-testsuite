@@ -18,14 +18,24 @@ from rhosocial.activerecord.backend.adapters.geometry import Geometry, Point
 from rhosocial.activerecord.backend.adapters.network import MacAddress
 from rhosocial.activerecord.backend.adapters.range import Multirange, Range
 from rhosocial.activerecord.backend.adapters.vector import Vector
+from rhosocial.activerecord.backend.expression import ColumnConstraint, ColumnDefinition
+from rhosocial.activerecord.backend.expression.statements import (
+    ColumnPrimaryKeyConstraint,
+    CreateTableStatement,
+    DropTableStatement,
+)
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.types import (
     ArrayType,
+    IntegerType,
+    JsonType,
 )
 from rhosocial.activerecord.backend.expression.types import TextType as Text
 from rhosocial.activerecord.backend.expression.types import VarCharType
-from rhosocial.activerecord.base.derivation import TableDeriver
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
+from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import required
 
 # --- Generic column type concepts (local to this group) --------------------
 #
@@ -119,9 +129,11 @@ class AsyncNeutralTypes(IntegerPKMixin, AsyncActiveRecord):
 class NeutralTypesFixture:
     """Fixture class: model classes plus their DDL expression instances.
 
-    Receives a dialect and derives the CREATE/DROP TABLE expressions from the
-    model itself, so each column's storage declaration matches the adapter its
-    field uses (Vector, Range, BitString, ...) rather than a hand-written carrier.
+    Receives a dialect and declares the table itself: every neutral family is
+    carried by a generic column type (WKT text for the dimensional families,
+    JSON text for the container ones), which is what the shared contract
+    asserts the stored form is.  A native geometry/vector/range column would
+    store a different form and belongs in each backend's own tests.
     """
 
     model = NeutralTypes
@@ -129,6 +141,36 @@ class NeutralTypesFixture:
 
     def __init__(self, dialect):
         self.dialect = dialect
-        deriver = TableDeriver(self.model, dialect)
-        self.create_table = deriver.create_statement()
-        self.drop_table = deriver.drop_statement()
+        id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+        self.create_table = CreateTableStatement(
+            dialect,
+            Table(dialect, self.model.table_name()),
+            columns=[
+                ColumnDefinition(
+                    dialect,
+                    "id",
+                    id_type,
+                    constraints=[
+                        ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                        *required(dialect),
+                    ],
+                    attributes=id_attributes,
+                ),
+                ColumnDefinition(dialect, "shape", Text(dialect)),
+                ColumnDefinition(dialect, "point", Text(dialect)),
+                ColumnDefinition(dialect, "vector", JsonType(dialect)),
+                ColumnDefinition(dialect, "flags", Text(dialect)),
+                ColumnDefinition(dialect, "window", Text(dialect)),
+                ColumnDefinition(dialect, "windows", Text(dialect)),
+                ColumnDefinition(dialect, "address", Text(dialect)),
+                ColumnDefinition(dialect, "payload", JsonType(dialect)),
+                ColumnDefinition(dialect, "tags", JsonType(dialect)),
+            ],
+        )
+        self.drop_table = DropTableStatement(
+            dialect,
+            Table(dialect, self.model.table_name()),
+            if_exists=bool(
+                getattr(dialect, "supports_if_exists_table", lambda: False)()
+            ),
+        )

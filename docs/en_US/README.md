@@ -16,7 +16,7 @@ The primary goal is to ensure that every backend, whether official or third-part
 - **Real-world Scenarios**: Simulate complex business logic to test interactions between different components.
 - **Benchmark Tests**: Measure and compare performance metrics across different backends.
 
-**Important**: This test suite contains only the test logic and does not include environment preparation such as fixtures or database schemas. Instead, it provides **interfaces** that backends should implement to provide these resources. Each backend implementation is responsible for creating and managing its own test environment according to the provided interfaces.
+**Important**: This test suite contains only the test logic and shared fixture contracts; it does not manage your database environment. A backend provides `backend_scenario`, directory-level fixtures and schema setup for its own test environment. The backend suggestion contracts are documented in `src/rhosocial/activerecord/testsuite/feature/backend/suggestion/README.md`.
 
 ### Architecture Overview
 
@@ -37,8 +37,8 @@ graph TB
 
     subgraph "Backend Developer Responsibilities" 
         direction TB
-        PROVIDER[Implement test providers<br/>- Set up database schemas<br/>- Configure test models<br/>- Provide fixtures]
-        SCHEMA[SQL Schema Creation<br/>- Create backend-specific<br/>  schema files<br/>- Match testsuite structure]
+        PROVIDER[Define backend_scenario<br/>- Parametrize backend classes<br/>- Provide config factories<br/>- Reset the database]
+        SCHEMA[Directory fixtures<br/>- Set up database schemas<br/>- Configure test models<br/>- Provide shared fixtures]
         REPORT[Generate compatibility reports<br/>- Run standardized tests<br/>- Track compatibility scores]
     end
 
@@ -46,7 +46,7 @@ graph TB
         direction TB
         TESTDEF[Test Definition<br/>- Write backend-agnostic<br/>  test functions<br/>- Define test contracts<br/>- Provide test utilities]
         MARKER[Test Marking<br/>- Standard pytest markers<br/>- Categorization system<br/>- Feature identification]
-        UTIL[Test Utilities<br/>- Schema generators<br/>- Helper functions<br/>- Provider interfaces]
+        UTIL[Test Utilities<br/>- Shared conftest fixtures<br/>- Helper functions<br/>- Declarations]
     end
 
     %% Relationship arrows
@@ -76,12 +76,12 @@ graph TB
 graph LR
     subgraph "Testsuite Layer"
         TEST[Test Functions<br/>Backend-agnostic logic]
-        IFACE[Provider Interfaces<br/>Contract definitions]
+        IFACE[Shared conftest & fixtures<br/>Contract definitions]
         CAPS[Capability Markers<br/>requires_protocol / requires_functions]
     end
     
     subgraph "Backend Layer"
-        PROV[Provider Implementation<br/>Model setup & fixtures]
+        PROV[backend_scenario +<br/>directory fixtures]
         SCHEMA[SQL Schemas<br/>Database structure]
         DIALECT[Dialect<br/>Protocols & supported functions]
     end
@@ -104,36 +104,39 @@ graph LR
 
 #### Testsuite Authors MUST:
 - Write backend-agnostic test logic
-- Define provider interfaces
-- Create test fixtures and utilities
+- Define shared fixtures and directory declarations
+- Keep one copy of every test body; backends bridge it, never fork it
 - NEVER assume backend-specific features
 - NEVER write SQL directly in tests
 - Document required capabilities using `requires_protocol` / `requires_functions`
 
 #### Backend Developers MUST:
-- Implement provider interfaces (paired `setup_*_fixtures` / `async_setup_*_fixtures`)
-- Create backend-specific schema files
-- Handle database connection/cleanup
+- Define `backend_scenario` (the only required contract)
+- Provide directory-level `database` / `schema` fixtures
+- Create backend-specific schema setup where the suite needs it
+- Handle database connection and cleanup
 - Import the testsuite into your own `tests/` tree via thin bridge files
-- Wire `TESTSUITE_PROVIDER_REGISTRY` to your provider registry
 
-### Provider Responsibilities
+### Fixture Responsibilities
 
-The Provider design pattern is central to the test suite. Each backend must implement a provider that handles:
+The fixture layer is what a backend implements. `backend_scenario` is a
+parametrized fixture: each parameter is one scenario (backend class,
+configuration factory, database reset). Directory-level `conftest.py` files then
+provide:
 
-1. **Environment Preparation** (Setup):
+1. **Environment preparation** (setup):
    - Creating database schemas (tables, indexes, constraints)
    - Establishing database connections
    - Configuring test models with backend-specific implementations
 
-2. **Environment Cleanup** (Teardown):
+2. **Environment cleanup** (teardown):
    - Dropping test tables
    - Closing cursors properly
    - Disconnecting from the database
 
 **Critical: Cleanup Order**
 
-The provider MUST handle cleanup in the correct order to avoid issues:
+Cleanup MUST happen in the correct order to avoid issues:
 
 ```
 Correct Order:
@@ -155,23 +158,21 @@ Different backends have different requirements:
 - **Data Contamination**: Not cleaning up can cause context-dependent tests to fail
 - **Connection Issues**: Improper cleanup can leave dangling connections, causing resource exhaustion
 
-**Implementation Example:**
+**Implementation shape:**
 
 ```python
-async def async_teardown_order_fixtures(self, scenario_name: str):
-    """Proper cleanup order: data first, then cursors, then disconnect."""
-    # Step 1: Drop tables (while connection is alive)
-    for table in tables_to_drop:
-        await self._backend.execute(f"DROP TABLE IF EXISTS {table}")
-    
-    # Step 2: Close cursors explicitly (before disconnecting)
-    connection = self._backend._connection
-    if connection is not None:
-        for cursor in list(connection._cursors):
-            await cursor.close()
-    
-    # Step 3: Disconnect (last step)
-    await self._backend.disconnect()
+@pytest.fixture
+def schema(backend_scenario):
+    backend = backend_scenario.backend_class(
+        connection_config=backend_scenario.make_config("")
+    )
+    backend.connect()
+    try:
+        create_tables(backend)
+        yield backend
+    finally:
+        drop_tables(backend)   # data first
+        backend.disconnect()   # connection last
 ```
 
 ### Division of Labor
@@ -179,10 +180,10 @@ async def async_teardown_order_fixtures(self, scenario_name: str):
 | Component | Testsuite | Backend |
 |-----------|-----------|---------|
 | Test logic | ✅ Defines | Uses |
-| SQL schemas | Provides templates | ✅ Implements |
-| Database setup | Defines interface | ✅ Implements |
-| Model configuration | Defines fixtures | ✅ Provides models |
-| Cleanup/teardown | Defines hooks | ✅ Implements |
+| Shared fixtures and declarations | ✅ Defines | Consumes |
+| Database setup | Defines the contract | ✅ Implements |
+| Model configuration | Defines shared models | ✅ Provides backend models |
+| Cleanup/teardown | Defines the contract | ✅ Implements |
 | Capability handling | Defines requirements via `requires_protocol` / `requires_functions` | ✅ Implements dialect protocols & functions |
 
 ## [2. Getting Started for Backend Developers](#2-getting-started-for-backend-developers)
@@ -193,7 +194,7 @@ To use this test suite to validate your custom database backend, follow these st
 
 - A working database backend implementation that inherits from `rhosocial.activerecord.backend.StorageBackend`.
 - Your backend package should be installable in the test environment.
-- Your backend must implement the required interfaces for providing test fixtures and database schemas.
+- Your backend must define `backend_scenario` and provide the directory-level fixtures and schema setup the suite declares.
 
 ### Installation
 

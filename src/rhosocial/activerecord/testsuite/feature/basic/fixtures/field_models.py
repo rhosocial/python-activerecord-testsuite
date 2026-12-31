@@ -7,7 +7,7 @@ The group has one bare/annotated pair sharing a single table (``field_rows``):
 * ``FieldRowAnnotated`` / ``AsyncFieldRowAnnotated`` add ``UseColumn`` renames,
   a ``UseAdapter`` value adaptation and a derived field.  None of those change
   the stored columns (README section 2 P2), so both models bind to the same
-  table and the declaration tests compare their derived DDL for equality.
+  table and the declaration tests compare the columns each model maps to.
 
 Identity is not a variant axis (F11): ``Optional[int]`` plus the framework's
 ``pk_auto_generated()`` default is the whole primary-key declaration on both
@@ -19,9 +19,23 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Dict, Optional, Set, Tuple, Type
 
-from rhosocial.activerecord.backend.expression import Parameter as SQLLiteral
-from rhosocial.activerecord.backend.expression import NumericColumn
-from rhosocial.activerecord.backend.expression.types import IntegerType, TimestampType
+from rhosocial.activerecord.backend.expression import (
+    ColumnConstraint,
+    ColumnDefinition,
+    NumericColumn,
+    Parameter as SQLLiteral,
+)
+from rhosocial.activerecord.backend.expression.statements import ColumnPrimaryKeyConstraint
+from rhosocial.activerecord.backend.expression.types import (
+    BooleanType,
+    DecimalType,
+    DoubleType,
+    IntegerType,
+    TextType,
+    TimestampType,
+    VarCharType,
+)
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.base import DerivedField
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.base.fields import (
@@ -39,7 +53,7 @@ try:
 except ImportError:
     from typing_extensions import Annotated, ClassVar
 
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, required
 from .user_models import (
     ColumnMappingModel,
     MappedPost,
@@ -312,7 +326,7 @@ class FieldRowFields:
 class FieldRowAnnotatedFields:
     """Annotated fields: column renames, value adapter and a derived field.
 
-    Only non-storage-changing markers appear here, so this model derives the
+    Only non-storage-changing markers appear here, so this model maps to the
     very same ``field_rows`` table as :class:`FieldRowFields`.  ``title`` maps
     to the ``label`` column and ``total`` maps to ``count``; the adapter changes
     the Python value's representation, not the column's DDL type.
@@ -396,12 +410,139 @@ class CommentDdl(IntegerPKMixin, ActiveRecord):
 
 
 _OPS = (Operation("create_table"), Operation("insert"), Operation("drop_table"))
+
+
+def _generated_id_column(dialect):
+    """The column shape a generated integer key needs (this group's four keys)."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return ColumnDefinition(
+        dialect,
+        "id",
+        id_type,
+        constraints=[
+            ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+            *required(dialect),
+        ],
+        attributes=id_attributes,
+    )
+
+
+def posts_columns(dialect):
+    """The ``posts`` columns as ``MappedPost`` maps them."""
+    return [
+        ColumnDefinition(
+            dialect,
+            "created_at",
+            TimestampType(dialect, precision=3),
+            constraints=required(dialect),
+        ),
+        ColumnDefinition(
+            dialect,
+            "updated_at",
+            TimestampType(dialect, precision=3),
+            constraints=required(dialect),
+        ),
+        _generated_id_column(dialect),
+        ColumnDefinition(dialect, "author", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "title", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "content", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "published_at", TimestampType(dialect, precision=3)),
+        ColumnDefinition(dialect, "published", BooleanType(dialect), constraints=required(dialect)),
+    ]
+
+
+def comments_columns(dialect):
+    """The ``comments`` columns as ``CommentDdl`` declares them."""
+    return [
+        _generated_id_column(dialect),
+        ColumnDefinition(dialect, "post_ref", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "author", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "text", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect,
+            "created_at",
+            TimestampType(dialect, precision=3),
+            constraints=required(dialect),
+        ),
+        ColumnDefinition(dialect, "approved", BooleanType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect,
+            "updated_at",
+            TimestampType(dialect, precision=3),
+            constraints=required(dialect),
+        ),
+    ]
+
+
+def column_mapping_items_columns(dialect):
+    """The ``column_mapping_items`` columns, under their database names."""
+    return [
+        _generated_id_column(dialect),
+        ColumnDefinition(dialect, "name", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "item_total", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "remarks", TextType(dialect), constraints=required(dialect)),
+    ]
+
+
+def mixed_annotation_items_columns(dialect):
+    """The ``mixed_annotation_items`` columns, including the adapted ones."""
+    return [
+        ColumnDefinition(dialect, "name", VarCharType(dialect, 191), constraints=required(dialect)),
+        # ``item_id`` is a required int the application supplies: a primary key
+        # with no generated-key suggestion behind it.
+        ColumnDefinition(
+            dialect,
+            "id",
+            IntegerType(dialect),
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+        ),
+        ColumnDefinition(dialect, "tags", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "meta", TextType(dialect)),
+        ColumnDefinition(dialect, "description", VarCharType(dialect, 191)),
+        ColumnDefinition(dialect, "status", VarCharType(dialect, 32), constraints=required(dialect)),
+    ]
+
+
+def product_columns(dialect):
+    """The ``product`` columns shared by every derived-field variant."""
+    return [
+        _generated_id_column(dialect),
+        ColumnDefinition(dialect, "name", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "price", DoubleType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "quantity", IntegerType(dialect), constraints=required(dialect)),
+    ]
+
+
+def field_rows_columns(dialect):
+    """The ``field_rows`` columns shared by the bare and annotated variants."""
+    return [
+        # ``FieldRow`` declares no primary key, so ``id`` is a plain column.
+        ColumnDefinition(dialect, "id", IntegerType(dialect)),
+        ColumnDefinition(dialect, "label", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "amount", DecimalType(dialect, precision=18, scale=4), constraints=required(dialect)),
+        ColumnDefinition(dialect, "count", IntegerType(dialect), constraints=required(dialect)),
+    ]
+
+
 FIELD_FIXTURES = (
-    TableFixture(table="posts", source=MappedPost, operations=_OPS),
-    TableFixture(table="comments", source=CommentDdl, operations=_OPS),
-    TableFixture(table="column_mapping_items", source=ColumnMappingModel, operations=_OPS),
-    TableFixture(table="mixed_annotation_items", source=MixedAnnotationModel, operations=_OPS),
-    TableFixture(table="product", source=Product, operations=_OPS),
+    TableFixture(table="posts", source=MappedPost, operations=_OPS, columns=posts_columns),
+    TableFixture(table="comments", source=CommentDdl, operations=_OPS, columns=comments_columns),
+    TableFixture(
+        table="column_mapping_items",
+        source=ColumnMappingModel,
+        operations=_OPS,
+        columns=column_mapping_items_columns,
+    ),
+    TableFixture(
+        table="mixed_annotation_items",
+        source=MixedAnnotationModel,
+        operations=_OPS,
+        columns=mixed_annotation_items_columns,
+    ),
+    TableFixture(table="product", source=Product, operations=_OPS, columns=product_columns),
 )
 
 #: The bare/annotated pair shares one table; the annotations only rename
@@ -422,6 +563,7 @@ FIELD_VARIANT_FIXTURES: Tuple[TableFixture, ...] = (
         table="field_rows",
         source=FieldRow,
         operations=_OPS + FIELD_VARIANT_COLUMN_OPS,
+        columns=field_rows_columns,
     ),
 )
 

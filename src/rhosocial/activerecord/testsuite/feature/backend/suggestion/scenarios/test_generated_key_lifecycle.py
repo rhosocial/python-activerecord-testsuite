@@ -12,7 +12,10 @@ from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
     GeneratedKeySuggestionSupport,
 )
-from rhosocial.activerecord.base.derivation import TableDeriver
+
+from rhosocial.activerecord.testsuite.feature.backend.suggestion.scenarios.fixtures.operations import (
+    suggestion_fixtures,
+)
 
 pytestmark = [
     # Both suggestion points are request-shaped (request in, plan out), so the
@@ -24,6 +27,16 @@ pytestmark = [
 
 def _generated_key_answer(dialect):
     return dialect.suggest_generated_key(GeneratedKeyRequest(default_type=IntegerType(dialect)))
+
+
+def _generated_key_fixture(generated_model_class):
+    """The fixture table the generated-key model is written to."""
+    for fixture in suggestion_fixtures():
+        if fixture.source is generated_model_class:
+            return fixture
+    raise LookupError(
+        "no suggestion fixture is registered for {}".format(generated_model_class.__name__)
+    )
 
 
 def test_the_default_answer_matches_the_rendered_ddl(
@@ -39,7 +52,12 @@ def test_the_default_answer_matches_the_rendered_ddl(
     ):
         pytest.skip(f"the dialect declines a generated key ({answer.reason})")
 
-    ddl = TableDeriver(generated_model_class, dialect).create_statement().to_sql()[0].upper()
+    ddl = (
+        _generated_key_fixture(generated_model_class)
+        .create_statement(dialect)
+        .to_sql()[0]
+        .upper()
+    )
 
     if answer.action is GeneratedKeyAction.GENERATE:
         assert answer.clause is not None

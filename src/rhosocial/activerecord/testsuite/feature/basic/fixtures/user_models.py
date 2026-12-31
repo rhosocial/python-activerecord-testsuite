@@ -16,11 +16,19 @@ from typing import Optional, Type, Literal, Any, Dict, List
 from pydantic import EmailStr, Field, field_validator, model_validator
 
 from rhosocial.activerecord.backend.type_adapter import BaseSQLTypeAdapter
-from rhosocial.activerecord.backend.expression import BinaryExpression, Column, Parameter
+from rhosocial.activerecord.backend.expression import (
+    BinaryExpression,
+    Column,
+    ColumnConstraint,
+    ColumnDefinition,
+    Parameter,
+)
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnGeneratedConstraint,
+    ColumnPrimaryKeyConstraint,
     GeneratedColumnType,
 )
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.base.fields import (
     UseAdapter,
     UseColumn,
@@ -41,6 +49,8 @@ except ImportError:
     from typing_extensions import Annotated, ClassVar
 
 from rhosocial.activerecord.backend.expression.types import (
+    BooleanType,
+    DoubleType,
     IntegerType,
     TextType,
     TimestampType,
@@ -48,7 +58,7 @@ from rhosocial.activerecord.backend.expression.types import (
 )
 
 from .annotations import SQL_NULLABLE
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, nullable, required
 
 # The composite-key models moved to their own group module; re-export them so
 # existing importers of ``fixtures.models`` keep working.
@@ -727,8 +737,8 @@ class UserDdl(IntegerPKMixin, ActiveRecord):
     """DDL source for ``users``: the columns the mapped projections write.
 
     Every data column is nullable because the projection models insert subsets
-    of them. The derivation adds NOT NULL to non-Optional fields, so the old
-    Definition's nullability is stated explicitly here.
+    of them; the fixture states that nullability explicitly, since a model
+    declaration alone no longer produces table DDL.
     """
 
     @classmethod
@@ -750,14 +760,186 @@ class UserDdl(IntegerPKMixin, ActiveRecord):
 
 
 _OPS = (Operation("create_table"), Operation("insert"), Operation("drop_table"))
-BASIC_TABLES = (User, BulkUser, ValidatedUser)
-USER_FIXTURES = (TableFixture(table="users", source=UserDdl, operations=_OPS),)
-VALIDATED_FIELD_FIXTURES = (
-    TableFixture(table="validated_field_users", source=ValidatedFieldUser, operations=_OPS),
+
+#: Bounded length for comparable text (a VARCHAR that fits every index limit
+#: the suite meets, including MySQL's 191-character utf8mb4 budget).
+_SHORT_TEXT_LENGTH = 191
+
+
+def users_columns(dialect):
+    """The ``users`` columns: every data column nullable for its projections."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect, "username", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=nullable(dialect)
+        ),
+        ColumnDefinition(
+            dialect, "email", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=nullable(dialect)
+        ),
+        ColumnDefinition(dialect, "age", IntegerType(dialect)),
+        ColumnDefinition(dialect, "balance", DoubleType(dialect), constraints=nullable(dialect)),
+        ColumnDefinition(dialect, "is_active", BooleanType(dialect), constraints=nullable(dialect)),
+        ColumnDefinition(
+            dialect,
+            "created_at",
+            TimestampType(dialect, precision=3),
+            constraints=nullable(dialect),
+        ),
+        ColumnDefinition(
+            dialect,
+            "updated_at",
+            TimestampType(dialect, precision=3),
+            constraints=nullable(dialect),
+        ),
+    ]
+
+
+def validated_field_users_columns(dialect):
+    """The ``validated_field_users`` columns: the custom-validator model."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect, "username", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=required(dialect)
+        ),
+        ColumnDefinition(
+            dialect, "email", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "age", IntegerType(dialect)),
+        ColumnDefinition(dialect, "balance", DoubleType(dialect)),
+        ColumnDefinition(dialect, "credit_score", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "status", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "is_active", BooleanType(dialect)),
+    ]
+
+
+def bulk_users_columns(dialect):
+    """The ``bulk_users`` columns used by the batch-insert tests."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect, "name", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "age", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "email", VarCharType(dialect, _SHORT_TEXT_LENGTH)),
+    ]
+
+
+def validated_users_columns(dialect):
+    """The ``validated_users`` columns: username/email are required."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(
+            dialect, "username", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=required(dialect)
+        ),
+        ColumnDefinition(
+            dialect, "email", VarCharType(dialect, _SHORT_TEXT_LENGTH), constraints=required(dialect)
+        ),
+        ColumnDefinition(dialect, "age", IntegerType(dialect)),
+    ]
+
+
+def snapshot_generated_users_columns(dialect):
+    """The ``snapshot_generated_users`` columns: one stored generated column."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(dialect, "base", IntegerType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect,
+            "doubled",
+            IntegerType(dialect),
+            constraints=required(dialect),
+            generated_expression=_generated_doubled(dialect),
+        ),
+    ]
+
+
+#: The generated-column table is created inside its one test (only some
+#: dialects can build it), so it is not part of any directory's table set.
+GENERATED_SNAPSHOT_FIXTURE = TableFixture(
+    table="snapshot_generated_users",
+    source=GeneratedSnapshotUser,
+    columns=snapshot_generated_users_columns,
 )
-BULK_FIXTURES = (TableFixture(table="bulk_users", source=BulkUser, operations=_OPS),)
+
+
+BASIC_TABLES = (User, BulkUser, ValidatedUser)
+USER_FIXTURES = (
+    TableFixture(
+        table="users", source=UserDdl, operations=_OPS, columns=users_columns
+    ),
+)
+VALIDATED_FIELD_FIXTURES = (
+    TableFixture(
+        table="validated_field_users",
+        source=ValidatedFieldUser,
+        operations=_OPS,
+        columns=validated_field_users_columns,
+    ),
+)
+BULK_FIXTURES = (
+    TableFixture(
+        table="bulk_users", source=BulkUser, operations=_OPS, columns=bulk_users_columns
+    ),
+)
 BASIC_FIXTURES = (
     USER_FIXTURES
     + BULK_FIXTURES
-    + (TableFixture(table="validated_users", source=ValidatedUser, operations=_OPS),)
+    + (
+        TableFixture(
+            table="validated_users",
+            source=ValidatedUser,
+            operations=_OPS,
+            columns=validated_users_columns,
+        ),
+    )
 )

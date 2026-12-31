@@ -12,9 +12,9 @@ prepares the whole pair, even when it only looks at one of them.
 from pathlib import Path
 
 import pytest
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.types_complex_models import (
     COMPLEX_FIXTURES,
@@ -77,18 +77,19 @@ def database(database_config):
 def _unsupported_reason(dialect):
     """Why the complex tables cannot be declared on *dialect*, or ``None``.
 
-    Ask the real question -- can the DDL be built? -- rather than the declared
-    ``requires_on`` switches: a backend may store a complex value through a
-    substitute (SQLite keeps UUID as text) yet never name the concept in its
-    ``supports_data_types()`` table. A dialect that refuses a declaration raises
-    during derivation; turn that refusal into a named skip reason.
+    Ask the real question -- can the fixture's declared DDL be formatted? --
+    rather than the declared ``requires_on`` switches: a backend may store a
+    complex value through a substitute (SQLite keeps UUID as text) yet never
+    name the concept in its ``supports_data_types()`` table. A dialect that
+    refuses a declaration raises while formatting it; turn that refusal into a
+    named skip reason.
     """
     for fixture in COMPLEX_FIXTURES:
         if fixture.source is None:
             continue
         try:
-            TableDeriver(fixture.source, dialect).create_statement().to_sql()
-        except (ValueError, TypeError) as error:
+            fixture.create_statement(dialect).to_sql()
+        except (TypeError, ValueError, UnsupportedFeatureError) as error:
             return "{} cannot declare the complex-type tables ({})".format(
                 getattr(dialect, "name", type(dialect).__name__), error
             )

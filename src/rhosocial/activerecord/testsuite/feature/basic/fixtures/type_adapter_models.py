@@ -7,7 +7,7 @@ The group has one bare/annotated pair sharing a single table (``adapter_rows``):
 * ``AdapterRowAnnotated`` / ``AsyncAdapterRowAnnotated`` add ``UseColumn``,
   ``UseAdapter`` and ``UseColumnType``.  Those markers change how a value is
   adapted, not the stored columns (README section 2 P2), so both models bind
-  to the same table and the declaration tests compare their derived DDL.
+  to the same table and the declaration tests compare the columns they map to.
 
 Identity is not a variant axis (F11).  Sync and async twins share one mixin
 per variant (P4).  The legacy ``TypeAdapterTest``/``AsyncTypeAdapterTest``
@@ -19,14 +19,25 @@ from rhosocial.activerecord.field import IntegerPKMixin
 from datetime import datetime
 from typing import Any, Dict, Optional, Tuple, Type, Union
 
-from rhosocial.activerecord.backend.expression import NumericColumn
-from rhosocial.activerecord.backend.expression.types import IntegerType, TextType
+from rhosocial.activerecord.backend.expression import (
+    ColumnConstraint,
+    ColumnDefinition,
+    NumericColumn,
+)
+from rhosocial.activerecord.backend.expression.statements import ColumnPrimaryKeyConstraint
+from rhosocial.activerecord.backend.expression.types import (
+    BooleanType,
+    IntegerType,
+    TextType,
+    VarCharType,
+)
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.backend.type_adapter import BaseSQLTypeAdapter
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.base.fields import UseAdapter, UseColumn, UseColumnType, UseSqlType
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
-from .operations import Operation, TableFixture
+from .operations import Operation, TableFixture, required
 
 # These mixins are assumed to be provided by the core `rhosocial-activerecord`
 # package to handle common field behaviors like auto-incrementing IDs or timestamps.
@@ -126,7 +137,7 @@ class ScaleByTenAdapter:
     """Store an int multiplied by ten, divide it back on read.
 
     The adaptation keeps the stored value an int, so the annotated variant
-    derives exactly the same DDL as the bare one while giving the behavior
+    maps to exactly the same columns as the bare one while giving the behavior
     tests a real value transformation to observe.
     """
 
@@ -145,8 +156,8 @@ class ScaleByTenAdapter:
 
 class AdapterRowFields:
     """Bare fields, except ``id`` which pins its integer storage so the
-    annotated twin derives the same DDL; the value-carrying fields rely on
-    the three suggestion tables."""
+    annotated twin maps to the same columns; the value-carrying fields are
+    declared by the fixture as portable carriers."""
 
     id: Annotated[Optional[int], UseSqlType(IntegerType())] = None
     label: str
@@ -156,7 +167,7 @@ class AdapterRowFields:
 class AdapterRowAnnotatedFields:
     """Annotated fields: column rename, value adapter and column class.
 
-    Only non-storage-changing markers appear here, so this model derives the
+    Only non-storage-changing markers appear here, so this model maps to the
     very same ``adapter_rows`` table as :class:`AdapterRowFields`.  ``title``
     maps to the ``label`` column and ``scaled`` to ``count``.
     """
@@ -206,8 +217,53 @@ class AsyncAdapterRowAnnotated(AdapterRowAnnotatedFields, AsyncActiveRecord):
 # --- End of module-level definitions ---
 
 _OPS = (Operation("create_table"), Operation("insert"), Operation("drop_table"))
+
+
+def type_adapter_tests_columns(dialect):
+    """The ``type_adapter_tests`` columns: one column per adapter scenario."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
+    return [
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+                *required(dialect),
+            ],
+            attributes=id_attributes,
+        ),
+        ColumnDefinition(dialect, "name", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "optional_name", VarCharType(dialect, 191)),
+        ColumnDefinition(dialect, "optional_age", IntegerType(dialect)),
+        # The timestamp is carried as text on purpose, so the adapter is what
+        # decides its spelling rather than the column type.
+        ColumnDefinition(dialect, "last_login", TextType(dialect)),
+        ColumnDefinition(dialect, "is_premium", BooleanType(dialect)),
+        # A Union the framework cannot render as one column: it stores text.
+        ColumnDefinition(dialect, "unsupported_union", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(dialect, "custom_bool", TextType(dialect)),
+        ColumnDefinition(dialect, "optional_custom_bool", TextType(dialect)),
+    ]
+
+
+def adapter_rows_columns(dialect):
+    """The ``adapter_rows`` columns shared by the bare and annotated variants."""
+    return [
+        # ``AdapterRow`` declares no primary key, so ``id`` is a plain column.
+        ColumnDefinition(dialect, "id", IntegerType(dialect)),
+        ColumnDefinition(dialect, "label", VarCharType(dialect, 191), constraints=required(dialect)),
+        ColumnDefinition(dialect, "count", IntegerType(dialect), constraints=required(dialect)),
+    ]
+
+
 TYPE_ADAPTER_FIXTURES = (
-    TableFixture(table="type_adapter_tests", source=TypeAdapterTest, operations=_OPS),
+    TableFixture(
+        table="type_adapter_tests",
+        source=TypeAdapterTest,
+        operations=_OPS,
+        columns=type_adapter_tests_columns,
+    ),
 )
 
 _ADAPTER_COLUMN_SWITCHES = (
@@ -224,6 +280,7 @@ TYPE_ADAPTER_VARIANT_FIXTURES: Tuple[TableFixture, ...] = (
         table="adapter_rows",
         source=AdapterRow,
         operations=_OPS + _ADAPTER_COLUMN_OPS,
+        columns=adapter_rows_columns,
     ),
 )
 

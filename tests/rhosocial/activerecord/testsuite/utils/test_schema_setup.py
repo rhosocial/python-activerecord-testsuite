@@ -1,13 +1,19 @@
 # tests/rhosocial/activerecord/testsuite/utils/test_schema_setup.py
 """Tests for the capability-driven setup used by the autouse schema fixtures."""
 
-from types import SimpleNamespace
+import pytest
 
 from rhosocial.activerecord.backend.errors import DatabaseError
-from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression import (
+    ColumnDefinition,
+    CreateIndexStatement,
+)
+from rhosocial.activerecord.backend.expression.objects import Index, Table
+from rhosocial.activerecord.backend.expression.types import IntegerType
 from rhosocial.activerecord.backend.impl.dummy.dialect import DummyDialect
 
 import rhosocial.activerecord.testsuite.utils.schema_setup as schema_setup
+from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import TableFixture
 from rhosocial.activerecord.testsuite.utils.schema_setup import (
     create_table_for_test,
     create_tables_once,
@@ -264,45 +270,56 @@ def test_failed_truncate_falls_back_to_idempotent_create():
     assert fixture.create_table.table_options.or_replace is True
 
 
-def test_adapt_model_fixtures_skips_projections_and_keeps_indexes(monkeypatch):
-    """Basic-feature ``TableFixture`` objects are adapted without DDL replay."""
-    create_stmt = FakeStatement("CREATE TABLE t (id INT)")
-    drop_stmt = FakeStatement("DROP TABLE t")
-    index_stmt = FakeStatement("CREATE INDEX ix_t ON t (id)")
-
-    class _FakeDeriver:
-        """A derivation stand-in that returns the prepared statements."""
-
-        def __init__(self, source, dialect):
-            self.source = source
-            self.dialect = dialect
-
-        def create_statement(self):
-            return create_stmt
-
-        def drop_statement(self):
-            return drop_stmt
-
-        def create_index_statements(self):
-            return (index_stmt,)
-
-    monkeypatch.setattr(schema_setup, "TableDeriver", _FakeDeriver)
-
+def test_adapt_model_fixtures_skips_projections_and_keeps_indexes():
+    """A ``TableFixture`` supplies its statements; projections are still skipped."""
     dialect = CapabilityDialect(truncate=True)
     database = FakeDatabase(dialect)
+
+    def columns(built_for):
+        return [ColumnDefinition(built_for, "id", IntegerType(built_for))]
+
+    def indexes(built_for):
+        return [
+            CreateIndexStatement(
+                built_for,
+                index=Index(built_for, "ix_t"),
+                table=Table(built_for, "t"),
+                columns=["id"],
+            )
+        ]
+
     fixtures = (
-        SimpleNamespace(source=object(), table="t"),
-        SimpleNamespace(source=None, table="a_projection"),
+        TableFixture(table="t", source=object, columns=columns, indexes=indexes),
+        TableFixture(table="a_projection", source=None),
     )
 
     adapted = schema_setup.adapt_model_fixtures(database, fixtures)
     assert len(adapted) == 1
-    assert adapted[0].create_indexes == (index_stmt,)
+    assert len(adapted[0].create_indexes) == 1
 
     teardown = create_tables_once(database, adapted, "DDL")
-    assert [sql for sql, _, _ in database.executed] == [
-        "CREATE TABLE t (id INT)",
-        "CREATE INDEX ix_t ON t (id)",
-    ]
+    executed = [sql for sql, _, _ in database.executed]
+    assert executed[0].startswith("CREATE TABLE")
+    assert executed[0].count("TRUNCATE") == 0
+    assert "ix_t" in executed[1]
     teardown()
-    assert database.executed[-1][0] == "DROP TABLE t"
+    assert database.executed[-1][0].startswith("DROP TABLE")
+
+
+def test_fixture_that_names_a_model_but_no_columns_is_refused():
+    """A model is not a DDL source: a fixture without columns is a defect."""
+    fixture = TableFixture(table="t", source=object)
+    with pytest.raises(TypeError, match="declares no columns"):
+        fixture.create_statement(CapabilityDialect())
+
+
+def test_fixture_drop_asks_for_if_exists_only_when_the_dialect_answers():
+    """DROP TABLE IF EXISTS is requested through the capability probe alone."""
+
+    class WithoutIfExists(CapabilityDialect):
+        def supports_if_exists_table(self):
+            return False
+
+    fixture = TableFixture(table="t", source=None)
+    assert fixture.drop_statement(WithoutIfExists()).if_exists is False
+    assert fixture.drop_statement(CapabilityDialect()).if_exists is True

@@ -19,21 +19,21 @@
 
 ### Schema 定义和夹具
 
-测试套件定义了数据库 schema 和测试夹具的要求，但不直接处理它们的创建或管理。相反，每个主题（topic）都会暴露一个**接口**（`interfaces.py`），后端必须实现该接口以提供这些资源。
+测试套件定义了数据库 schema 和测试夹具的要求，但不直接处理它们的创建或管理。相反，每个测试目录声明自己需要什么，由后端自己的 `conftest.py` 提供 schema 与夹具设置。
 
-对于每个测试主题（如 `basic`），测试套件定义了需要哪些 schema 和夹具。您的后端实现负责通过所需的 provider 接口提供 SQL 方言特定的 schema 创建和夹具管理（`setup_*_fixtures` / `async_setup_*_fixtures` 及其 teardown 配对方法）。
+对于每个测试目录（如 `basic`），测试套件定义共享夹具与测试体。您的后端提供 `backend_scenario` 夹具以及目录级的 `database` / `schema` 夹具，并通过轻量的 `conftest.py` 与桥接模块接入模型。
 
 ### 测试执行流程
 
 1. **发现**：`pytest` 发现导入到后端自身 `tests/` 树中的测试。
-2. **Provider 解析**：测试请求模型夹具（如 `user_class`）；这些夹具通过后端注册的 provider 进行路由，provider 创建 schema 并将模型类配置到实时后端上。
-3. **场景参数化**：每个后端通过其 provider 注册一个或多个场景（如 SQLite `memory`、MySQL `mysql_80`）。测试会跨已注册的场景进行参数化；`--scenarios` 选项可选择其中一部分。
+2. **场景参数化**：`backend_scenario` 是参数化夹具（如 SQLite `memory`、MySQL `mysql_80`）；每个使用 `database` 夹具的测试都会按场景运行一次。
+3. **夹具解析**：目录级夹具针对场景后端创建 schema 并配置模型类；共享测试体通过桥接模块来自测试套件。
 4. **测试运行**：`test_create_user(user_class)` 使用绑定到该场景后端的完全配置模型执行。
-5. **夹具拆卸**：provider 以正确顺序（数据 → 游标 → 连接）拆卸夹具并断开连接。
+5. **夹具拆卸**：目录夹具以正确顺序（数据 → 游标 → 连接）拆卸。
 
 ## [2. 重要：PYTHONPATH 配置](#2-重要pythonpath-配置)
 
-**运行测试前需设置 `PYTHONPATH`，以便 pytest 能导入后端的测试工具。** 从后端项目根目录运行测试套件时，后端的 `tests/` 目录包含 provider 注册表（如 `tests/providers/registry.py`），测试套件通过 `TESTSUITE_PROVIDER_REGISTRY` 环境变量发现它。没有 `PYTHONPATH=tests`，pytest 无法导入该模块。
+**运行测试前需设置 `PYTHONPATH`，以便 pytest 能导入后端的测试工具。** 后端的测试树把 `support/` 等辅助包放在 `tests/` 下，桥接模块与 `conftest.py` 以顶层名称导入它们。没有 `PYTHONPATH=tests`（或 `src:tests`），这些导入会失败。
 
 ### 为什么需要 PYTHONPATH
 
@@ -41,10 +41,10 @@
 backend-project/
 ├── src/                    # ← 被测包（如已安装则可导入）
 └── tests/
-    └── providers/registry.py   # ← 默认不可导入；需要 PYTHONPATH=tests
+    └── support/            # ← 默认不可导入；需要 PYTHONPATH=tests
 ```
 
-测试套件通过 `TESTSUITE_PROVIDER_REGISTRY`（默认为 `providers.registry:provider_registry`）定位后端的 provider 注册表。没有 `PYTHONPATH=tests`，Python 无法导入 `providers` 包，运行会失败并报 `ImportError: No module named 'providers'`。
+CI 使用 `PYTHONPATH=src:tests`。没有它，Python 无法导入 `support` 包，运行会失败并报 `ModuleNotFoundError: No module named 'support'`。
 
 ### 平台特定命令
 
@@ -82,11 +82,11 @@ pytest tests/
 
 ```python
 # 您会看到的错误（缺少 PYTHONPATH=tests 时）:
-ImportError: No module named 'providers'
+ModuleNotFoundError: No module named 'support'
 
 # 解决方案:
-# 运行 pytest 前设置 PYTHONPATH=tests，使后端的
-# tests/providers/registry.py 可被导入。
+# 运行 pytest 前设置 PYTHONPATH=tests（或 src:tests），使后端的
+# tests/support 包可被导入。
 ```
 
 ### IDE 配置
@@ -114,7 +114,7 @@ PYTHONPATH=tests
 
 ## [3. 运行测试](#3-运行测试)
 
-测试套件由后端包导入运行，而非独立运行。请从后端项目根目录（如 `python-activerecord/`）运行测试，而不要在本目录运行。后端将测试套件接入其自身的 `tests/` 树，并通过其顶层 `tests/conftest.py` 提供 `TESTSUITE_PROVIDER_REGISTRY`。
+测试套件由后端包导入运行，而非独立运行。请从后端项目根目录（如 `python-activerecord/`）运行测试，而不要在本目录运行。后端将测试套件接入其自身的 `tests/` 树，并在顶层 `tests/conftest.py` 中定义 `backend_scenario`。
 
 ### 运行导入的测试
 
@@ -188,9 +188,9 @@ pytest --cov=rhosocial.activerecord --cov-report=xml
 
 **规则:**
 - 永远不要导入后端特定的模块
-- 永远不要直接编写 SQL（使用 provider 接口）
+- 永远不要直接编写 SQL（使用共享夹具）
 - 没有声明能力要求时永远不要假定数据库功能
-- 始终使用 provider 提供的夹具
+- 始终使用测试套件提供的夹具
 - 能力要求只使用两个装饰器：`requires_protocol` 和 `requires_functions`
 
 **示例:**
@@ -223,13 +223,13 @@ def test_basic_cte():
 ### 对于后端开发者
 
 **规则:**
-- 必须实现所有 provider 接口方法（按后端能力，实现 `setup_*_fixtures` 和
-  `async_setup_*_fixtures` 配对）。
-- 必须创建匹配测试套件结构的 schema 文件。
+- 必须定义 `backend_scenario`，并提供各测试目录声明的目录级 `database` /
+  `schema` 夹具。
+- 必须创建匹配测试套件结构的 schema 设置。
 - 必须通过薄桥文件（`from ...testsuite.feature.<topic>.test_x import *`）
   将测试套件导入到自身的 `tests/` 树中。
 - 必须处理数据库连接池并清理测试数据。
-- 必须从 provider 方法返回元组（即使对于单个模型）。
+- 必须从夹具函数返回元组（即使对于单个模型）。
 - 能力处理由方言驱动：`requires_protocol` 读取 Protocol 类支持，
   `requires_functions` 读取 `suggest_functions().functions` 目录 — 后端不再用 `add_*`
   方法单独声明能力。

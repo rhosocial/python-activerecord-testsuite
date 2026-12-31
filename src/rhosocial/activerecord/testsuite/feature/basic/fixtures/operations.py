@@ -5,9 +5,9 @@ Two halves, deliberately kept apart:
 
 * the **registry** says, per table, which DDL/DML operations the fixture
   performs and which dialect switches each of them requires to be on or off.
-  It answers a question the DDL derivation cannot yet answer for itself:
-  core does not expose "this declaration needs the json concept". Until it
-  does, the requirement is stated here, next to the model that creates it.
+  The fixture supplies its own DDL, so nothing else could answer that question:
+  a table's columns are built here, next to the declaration of what is done
+  to them.
 * the **operations** execute statements. They do not decide, skip or probe:
   a caller has already evaluated the registry and knows whether the operation
   is expected to work. An assertion inside an operation would make a
@@ -31,11 +31,20 @@ the question cannot be said to have answered "no".
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Optional, Sequence, Tuple
+from typing import Any, Callable, Iterable, Optional, Sequence, Tuple
 
+from rhosocial.activerecord.backend.expression import (
+    ColumnConstraint,
+    CreateTableStatement,
+    DropTableStatement,
+)
+from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.statements import (
+    ColumnNotNullConstraint,
+    ColumnNullableConstraint,
+)
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.pytest_plugin.requirements import (
     MissingRequirementError,
@@ -48,8 +57,10 @@ __all__ = [
     "TableFixture",
     "create_schema",
     "drop_schema",
+    "nullable",
     "operation_reason",
     "reload",
+    "required",
     "seed",
     "switch_answer",
     "table_reason",
@@ -87,16 +98,89 @@ class Operation:
 
 @dataclass(frozen=True)
 class TableFixture:
-    """A fixture table: what creates it, and what is done to it.
+    """A fixture table: how it is built, and what is done to it.
 
-    ``source`` is the model the DDL is derived from. It is ``None`` for a
-    projection -- a model bound to a table another fixture creates -- because
-    a projection has no columns of its own to derive.
+    A fixture **supplies its own statements**.  ``columns`` and
+    ``table_constraints`` are builders that receive the dialect and answer the
+    declarations for this table; ``indexes`` answers ready-made CREATE INDEX
+    statements where the table declares any.  Nothing infers a table from a
+    model: a model is not a DDL source, so a fixture that names one without
+    naming its columns is a defect this class refuses by name.
+
+    ``source`` is the model the tests map to this table (or ``None`` for a
+    projection -- a model bound to a table another fixture builds).
+
+    Builders rather than values because a ``DataType`` is bound to a dialect:
+    the same fixture is used against every backend, so the declarations are
+    made once per setup, not once per database backend.
     """
 
     table: str
     source: Optional[type]
     operations: Tuple[Operation, ...] = field(default_factory=tuple)
+    columns: Optional[Callable[[Any], Sequence[Any]]] = None
+    table_constraints: Optional[Callable[[Any], Sequence[Any]]] = None
+    indexes: Optional[Callable[[Any], Sequence[Any]]] = None
+
+    def create_statement(self, dialect: Any) -> CreateTableStatement:
+        """The CREATE TABLE this fixture declares on *dialect*.
+
+        Raises:
+            TypeError: the fixture names a model but no columns of its own.
+        """
+        if self.columns is None:
+            raise TypeError(
+                "fixture table {!r} declares no columns: a fixture supplies its "
+                "own column list (columns=<builder>); a model is no longer a "
+                "DDL source, so there is nothing to infer the table from{}".format(
+                    self.table,
+                    ""
+                    if self.source is None
+                    else " (it names the model {})".format(self.source.__name__),
+                )
+            )
+        return CreateTableStatement(
+            dialect,
+            Table(dialect, self.table),
+            columns=list(self.columns(dialect)),
+            table_constraints=list(self.table_constraints(dialect) if self.table_constraints else ()),
+        )
+
+    def create_index_statements(self, dialect: Any) -> Tuple[Any, ...]:
+        """The CREATE INDEX statements this fixture declares, if any."""
+        if self.indexes is None:
+            return ()
+        return tuple(self.indexes(dialect))
+
+    def drop_statement(self, dialect: Any) -> DropTableStatement:
+        """The DROP TABLE this fixture declares on *dialect*.
+
+        ``if_exists`` is requested only where the dialect advertises
+        ``supports_if_exists_table``: asking for it elsewhere would raise on a
+        clause the server cannot spell, and the setup knows it created the
+        table itself.
+        """
+        return DropTableStatement(
+            dialect,
+            Table(dialect, self.table),
+            if_exists=_supports(dialect, "supports_if_exists_table"),
+        )
+
+
+def _supports(dialect: Any, capability: str) -> bool:
+    """Answer a zero-argument dialect capability probe, defaulting to False."""
+    probe = getattr(dialect, capability, None)
+    return bool(probe()) if callable(probe) else False
+
+
+def required(dialect: Any) -> Tuple[Any, ...]:
+    """The column constraints a column that rejects NULL carries."""
+    return (ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect)),)
+
+
+def nullable(dialect: Any) -> Tuple[Any, ...]:
+    """The column constraints a column explicitly declared NULL carries."""
+    return (ColumnConstraint(dialect, branch=ColumnNullableConstraint(dialect)),)
 
 
 def switch_answer(dialect: Any, switch: str) -> bool:
@@ -161,25 +245,21 @@ def create_schema(backend: Any, fixtures: Iterable[TableFixture]) -> None:
     for fixture in fixtures:
         if fixture.source is None:
             continue
-        deriver = TableDeriver(fixture.source, backend.dialect)
-        statement = deriver.create_statement()
-        backend.execute(*statement.to_sql(), options=DDL)
-        for index in deriver.create_index_statements():
+        backend.execute(*fixture.create_statement(backend.dialect).to_sql(), options=DDL)
+        for index in fixture.create_index_statements(backend.dialect):
             backend.execute(*index.to_sql(), options=DDL)
 
 
 def drop_schema(backend: Any, fixtures: Iterable[TableFixture]) -> None:
     """Drop every table this fixture created.
 
-    ``if_exists=False`` because the fixture created the table itself: the
-    guess ``IF EXISTS`` would encode is about a table that cannot be missing
-    unless the setup already failed.
+    ``if_exists`` follows what the dialect advertises, so a namespace left
+    behind by a failed teardown is still dropped.
     """
     for fixture in fixtures:
         if fixture.source is None:
             continue
-        statement = TableDeriver(fixture.source, backend.dialect).drop_statement()
-        backend.execute(*statement.to_sql(), options=DDL)
+        backend.execute(*fixture.drop_statement(backend.dialect).to_sql(), options=DDL)
 
 
 def seed(model: type, rows: Sequence[Any]) -> Tuple[Any, ...]:

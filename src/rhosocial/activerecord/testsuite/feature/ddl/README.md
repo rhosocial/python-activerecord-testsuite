@@ -2,7 +2,7 @@
 
 > **Status: immature. Backends must not import this group yet.**
 
-This group covers the backend-independent `DDLSource` contract: what a model may
+This group covers the backend-independent `ModelDDLDeclaration` contract: what a model may
 declare, how declarations derive into DDL statements, and the function-migration
 mechanism. Its tests render statements and inspect declarations; they never create
 tables. A directory-owned database exists only to obtain an adapted dialect for

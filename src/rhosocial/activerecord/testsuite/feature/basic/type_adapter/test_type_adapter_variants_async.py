@@ -8,7 +8,6 @@ the awaited save/read calls.
 
 import pytest
 from rhosocial.activerecord.base import UseAdapter, UseColumn, UseColumnType
-from rhosocial.activerecord.base.derivation import TableDeriver
 
 from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import (
     operation_reason,
@@ -70,27 +69,32 @@ class TestAsyncTypeAdapterVariants:
         assert annotated.column_type("scaled") is not None
 
     async def test_variants_share_one_table(
-        self, async_adapter_row_class, async_adapter_row_annotated_class, database
+        self, async_adapter_row_class, async_adapter_row_annotated_class
     ):
-        """Renaming and adapting do not change the derived DDL (P2)."""
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        bare_ddl = TableDeriver(async_adapter_row_class, dialect).create_statement().to_sql()
-        annotated_ddl = (
-            TableDeriver(async_adapter_row_annotated_class, dialect).create_statement().to_sql()
+        """Renaming and adapting change no stored column (P2)."""
+        assert (
+            async_adapter_row_class.table_name()
+            == async_adapter_row_annotated_class.table_name()
         )
-        assert bare_ddl == annotated_ddl
+        assert [
+            async_adapter_row_class.column_name(field)
+            for field in async_adapter_row_class.ddl_field_names()
+        ] == [
+            async_adapter_row_annotated_class.column_name(field)
+            for field in async_adapter_row_annotated_class.ddl_field_names()
+        ]
 
-    async def test_sync_async_twins_derive_identical_ddl(self, database):
+    async def test_sync_async_twins_declare_identical_columns(self):
         """A one-sided sync/async drift must fail (P4)."""
-        dialect = database.dialect
-        _skip_unless(dialect, BARE_FIXTURE, "create_table")
-        assert TableDeriver(AdapterRow, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncAdapterRow, dialect).create_statement().to_sql()
-        )
-        assert TableDeriver(AdapterRowAnnotated, dialect).create_statement().to_sql() == (
-            TableDeriver(AsyncAdapterRowAnnotated, dialect).create_statement().to_sql()
-        )
+        for model, twin in (
+            (AdapterRow, AsyncAdapterRow),
+            (AdapterRowAnnotated, AsyncAdapterRowAnnotated),
+        ):
+            assert model.table_name() == twin.table_name()
+            assert list(model.ddl_field_names()) == list(twin.ddl_field_names())
+            assert [
+                model.column_name(field) for field in model.ddl_field_names()
+            ] == [twin.column_name(field) for field in twin.ddl_field_names()]
 
     async def test_both_variants_round_trip_values(
         self, async_adapter_row_class, async_adapter_row_annotated_class, database
