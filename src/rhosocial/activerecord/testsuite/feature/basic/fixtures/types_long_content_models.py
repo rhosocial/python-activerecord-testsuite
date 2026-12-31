@@ -20,7 +20,9 @@ try:
 except ImportError:  # pragma: no cover - Python 3.8 fallback
     from typing_extensions import Annotated, ClassVar
 
-from rhosocial.activerecord.backend.expression import ColumnDefinition
+from rhosocial.activerecord.backend.expression import ColumnConstraint, ColumnDefinition
+from rhosocial.activerecord.backend.expression.statements import ColumnPrimaryKeyConstraint
+from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.backend.expression.types import (
     BlobType,
     IntegerType,
@@ -115,9 +117,19 @@ def long_rows_columns(dialect):
     declares the portable carrier and leaves the native type to the backend's
     own contract tests.
     """
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
     return [
-        # ``LongRow`` declares no primary key, so ``id`` is a plain column.
-        ColumnDefinition(dialect, "id", IntegerType(dialect)),
+        # ``LongRow`` writes a bare ``Optional[int]`` id, so the framework's
+        # default integer-key mechanism owns the column.
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+            ],
+            attributes=id_attributes,
+        ),
         ColumnDefinition(
             dialect, "body", TextType(dialect, length=16000), constraints=required(dialect)
         ),

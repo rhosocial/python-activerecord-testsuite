@@ -250,9 +250,19 @@ def pydantic_validated_models_columns(dialect):
 
 def validated_rows_columns(dialect):
     """The ``validated_rows`` columns shared by the bare and annotated variants."""
+    id_type, id_attributes = column_parts(dialect, IntegerType(dialect))
     return [
-        # ``PlainValidatedRow`` declares no primary key, so ``id`` is a plain column.
-        ColumnDefinition(dialect, "id", IntegerType(dialect)),
+        # ``PlainValidatedRow`` writes a bare ``Optional[int]`` id, so the
+        # framework's default integer-key mechanism owns the column.
+        ColumnDefinition(
+            dialect,
+            "id",
+            id_type,
+            constraints=[
+                ColumnConstraint(dialect, branch=ColumnPrimaryKeyConstraint(dialect)),
+            ],
+            attributes=id_attributes,
+        ),
         ColumnDefinition(dialect, "code", VarCharType(dialect, 191), constraints=required(dialect)),
         ColumnDefinition(dialect, "quantity", IntegerType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "price", DecimalType(dialect, precision=18, scale=4), constraints=required(dialect)),
