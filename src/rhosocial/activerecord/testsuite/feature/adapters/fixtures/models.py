@@ -84,6 +84,20 @@ def array_type(dialect, element_type):
     return Text(dialect)
 
 
+def json_storage(dialect):
+    """Native JSON where the dialect renders it, else a text carrier.
+
+    A dialect that renders no generic ``json`` formatter (Firebird, for one)
+    refuses the node outright, so the fixture asks first instead of hardcoding
+    a type the backend cannot format.
+    """
+    probe = getattr(dialect, "supports_data_types", None)
+    supported = probe() if callable(probe) else {}
+    if "json" in supported:
+        return JsonType(dialect)
+    return Text(dialect)
+
+
 class NeutralTypes(IntegerPKMixin, ActiveRecord):
     """One row per neutral family; columns are generic text/array carriers."""
 
@@ -158,13 +172,13 @@ class NeutralTypesFixture:
                 ),
                 ColumnDefinition(dialect, "shape", Text(dialect)),
                 ColumnDefinition(dialect, "point", Text(dialect)),
-                ColumnDefinition(dialect, "vector", JsonType(dialect)),
+                ColumnDefinition(dialect, "vector", json_storage(dialect)),
                 ColumnDefinition(dialect, "flags", Text(dialect)),
                 ColumnDefinition(dialect, "window", Text(dialect)),
                 ColumnDefinition(dialect, "windows", Text(dialect)),
                 ColumnDefinition(dialect, "address", Text(dialect)),
-                ColumnDefinition(dialect, "payload", JsonType(dialect)),
-                ColumnDefinition(dialect, "tags", JsonType(dialect)),
+                ColumnDefinition(dialect, "payload", json_storage(dialect)),
+                ColumnDefinition(dialect, "tags", json_storage(dialect)),
             ],
         )
         self.drop_table = DropTableStatement(

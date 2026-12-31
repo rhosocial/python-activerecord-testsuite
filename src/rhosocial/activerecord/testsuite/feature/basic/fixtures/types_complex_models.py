@@ -289,9 +289,7 @@ def complex_rows_annotated_columns(dialect):
         ColumnDefinition(dialect, "kind", VarCharType(dialect, 32), constraints=required(dialect)),
         ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "nic", VarCharType(dialect, 191), constraints=required(dialect)),
-        ColumnDefinition(
-            dialect, "location", CustomType(dialect, raw="GEOMETRY"), constraints=required(dialect)
-        ),
+        ColumnDefinition(dialect, "location", TextType(dialect), constraints=required(dialect)),
         ColumnDefinition(dialect, "heading", JsonType(dialect)),
         ColumnDefinition(dialect, "span", TextType(dialect)),
         ColumnDefinition(dialect, "bits", TextType(dialect)),
