@@ -69,7 +69,13 @@ from rhosocial.activerecord.base.fields import (
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
 
-from .operations import Operation, TableFixture, creates_standard_index, required
+from .operations import (
+    Operation,
+    TableFixture,
+    creates_standard_index,
+    list_storage,
+    required,
+)
 
 try:
     from typing import Annotated, ClassVar
@@ -261,7 +267,10 @@ def complex_rows_columns(dialect):
         ),
         ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
         ColumnDefinition(dialect, "payload", TextType(dialect), constraints=required(dialect)),
-        ColumnDefinition(dialect, "tags", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "tags", list_storage(dialect, VarCharType(dialect, 32)),
+            constraints=required(dialect),
+        ),
         ColumnDefinition(dialect, "elapsed", TextType(dialect)),
         ColumnDefinition(dialect, "kind", VarCharType(dialect, 255), constraints=required(dialect)),
         ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),
@@ -286,7 +295,10 @@ def complex_rows_annotated_columns(dialect):
         ),
         ColumnDefinition(dialect, "token", VarCharType(dialect, 36), constraints=required(dialect)),
         ColumnDefinition(dialect, "payload", TextType(dialect), constraints=required(dialect)),
-        ColumnDefinition(dialect, "tags", TextType(dialect), constraints=required(dialect)),
+        ColumnDefinition(
+            dialect, "tags", list_storage(dialect, VarCharType(dialect, 32)),
+            constraints=required(dialect),
+        ),
         ColumnDefinition(dialect, "elapsed", TextType(dialect)),
         ColumnDefinition(dialect, "kind", VarCharType(dialect, 32), constraints=required(dialect)),
         ColumnDefinition(dialect, "raw", BlobType(dialect), constraints=required(dialect)),

@@ -35,7 +35,7 @@ from rhosocial.activerecord.backend.expression.types import VarCharType
 from rhosocial.activerecord.backend.suggestion import column_parts
 from rhosocial.activerecord.field import IntegerPKMixin
 from rhosocial.activerecord.model import ActiveRecord, AsyncActiveRecord
-from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import required
+from rhosocial.activerecord.testsuite.feature.basic.fixtures.operations import list_storage, required
 
 # --- Generic column type concepts (local to this group) --------------------
 #
@@ -178,7 +178,7 @@ class NeutralTypesFixture:
                 ColumnDefinition(dialect, "windows", Text(dialect)),
                 ColumnDefinition(dialect, "address", Text(dialect)),
                 ColumnDefinition(dialect, "payload", json_storage(dialect)),
-                ColumnDefinition(dialect, "tags", json_storage(dialect)),
+                ColumnDefinition(dialect, "tags", list_storage(dialect, Text(dialect))),
             ],
         )
         self.drop_table = DropTableStatement(

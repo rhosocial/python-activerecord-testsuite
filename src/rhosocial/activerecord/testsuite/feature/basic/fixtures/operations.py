@@ -43,6 +43,7 @@ from rhosocial.activerecord.backend.expression.statements import (
     ColumnNotNullConstraint,
     ColumnNullableConstraint,
 )
+from rhosocial.activerecord.backend.expression.types import ArrayType, TextType
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 
@@ -181,6 +182,20 @@ def required(dialect: Any) -> Tuple[Any, ...]:
 def nullable(dialect: Any) -> Tuple[Any, ...]:
     """The column constraints a column explicitly declared NULL carries."""
     return (ColumnConstraint(dialect, branch=ColumnNullableConstraint(dialect)),)
+
+
+def list_storage(dialect: Any, element_type: Any) -> Any:
+    """A native array where the engine has one, else a text carrier.
+
+    A list-valued field travels as the engine's array type when the API takes a
+    Python list for it (BigQuery binds a list for ``ARRAY<T>``), and as text
+    elsewhere. The probe is the data-type concept declaration, which is
+    version-aware where the engine's array support is.
+    """
+    probe = getattr(dialect, "supports_data_type_array", None)
+    if callable(probe) and probe():
+        return ArrayType(dialect, element_type=element_type)
+    return TextType(dialect)
 
 
 #: Index spellings that the standard ``CREATE INDEX ... USING <method>`` form
