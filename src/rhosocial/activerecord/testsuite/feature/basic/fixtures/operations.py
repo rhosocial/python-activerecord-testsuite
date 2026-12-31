@@ -183,6 +183,50 @@ def nullable(dialect: Any) -> Tuple[Any, ...]:
     return (ColumnConstraint(dialect, branch=ColumnNullableConstraint(dialect)),)
 
 
+#: Index spellings that the standard ``CREATE INDEX ... USING <method>`` form
+#: can carry. An engine whose index needs a bespoke grammar (ClickHouse's
+#: ``TYPE MINMAX``) is not one of them.
+_STANDARD_INDEX_METHODS = frozenset(
+    {"BTREE", "HASH", "CLUSTERED", "NONCLUSTERED", "COLUMNSTORE", "BITMAP", "FUNCTION-BASED"}
+)
+
+
+def _suggested_index_types(dialect: Any) -> tuple:
+    """The index types the dialect names, or an empty tuple."""
+    suggest = getattr(dialect, "suggest_index_types", None)
+    if not callable(suggest):
+        return ()
+    return tuple(getattr(suggest(), "types", ()) or ())
+
+
+def creates_standard_index(dialect: Any) -> bool:
+    """Whether the dialect's ``CREATE INDEX`` takes the standard statement form.
+
+    A dialect that advertises no index types, or names a conventional method,
+    can render the shared statement. One that must spell a bespoke type -- and
+    therefore needs its own grammar -- is left to its own suite.
+    """
+    probe = getattr(dialect, "supports_create_index", None)
+    if callable(probe) and not probe():
+        return False
+    type_probe = getattr(dialect, "supports_index_type", None)
+    if not callable(type_probe) or not type_probe():
+        return True
+    types = _suggested_index_types(dialect)
+    return not types or types[0].upper() in _STANDARD_INDEX_METHODS
+
+
+def index_type_for(dialect: Any) -> Optional[str]:
+    """The conventional index method a dialect wants spelled, or ``None``."""
+    probe = getattr(dialect, "supports_index_type", None)
+    if not callable(probe) or not probe():
+        return None
+    types = _suggested_index_types(dialect)
+    if not types:
+        return None
+    return types[0] if types[0].upper() in _STANDARD_INDEX_METHODS else None
+
+
 def switch_answer(dialect: Any, switch: str) -> bool:
     """Ask the dialect one switch, through whichever channel answers it.
 
