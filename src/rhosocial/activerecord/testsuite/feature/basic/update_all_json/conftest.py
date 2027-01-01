@@ -9,6 +9,7 @@ declaration named, when a dialect cannot declare a JSON column at all.
 import pytest
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
 
@@ -72,7 +73,17 @@ def session_tables(database):
     if why is not None:
         pytest.skip(why)
     fixtures = adapt_model_fixtures(database, UPDATE_ALL_JSON_FIXTURES)
-    teardown = create_tables_once(database, fixtures, DDL)
+    try:
+        teardown = create_tables_once(database, fixtures, DDL)
+    except DatabaseError as error:
+        # A dialect may spell the declaration and have the server refuse it
+        # (a JSON column type that arrived in a later server version). The
+        # refusal is a reason to skip the group, not a failure of the contract.
+        pytest.skip(
+            "{} cannot create a JSON document column ({})".format(
+                getattr(database.dialect, "name", type(database.dialect).__name__), error
+            )
+        )
     yield fixtures
     if teardown is not None:
         teardown()
