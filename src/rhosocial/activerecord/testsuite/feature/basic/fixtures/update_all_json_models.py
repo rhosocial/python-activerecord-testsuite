@@ -12,7 +12,12 @@ The declaration is written once and shared by the sync/async twins, so a
 one-sided drift shows up as a column mismatch.
 """
 
-from typing import Annotated, ClassVar, List, Optional
+from typing import ClassVar, List, Optional
+
+try:
+    from typing import Annotated
+except ImportError:  # Python 3.8
+    from typing_extensions import Annotated
 
 from rhosocial.activerecord.backend.expression import ColumnConstraint, ColumnDefinition
 from rhosocial.activerecord.backend.expression.statements import ColumnPrimaryKeyConstraint
