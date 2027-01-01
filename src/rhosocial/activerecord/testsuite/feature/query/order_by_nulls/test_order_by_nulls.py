@@ -34,6 +34,8 @@ def _scores(rows):
 
 
 def _is_null_first(direction: SortDirection, dialect) -> bool:
+    # Exercise both enum and string forms of the direction.
+    assert dialect.default_nulls_order(direction.value) == dialect.default_nulls_order(direction)
     return dialect.default_nulls_order(direction) == NullsOrder.FIRST
 
 
