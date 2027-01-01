@@ -6,7 +6,12 @@ verifies three things: the engine's default NULL placement when none is
 requested, explicit NULLS FIRST/LAST when supported, and refusal when not.
 """
 
-from typing import Annotated, ClassVar, Optional
+from typing import ClassVar, Optional
+
+try:
+    from typing import Annotated
+except ImportError:  # Python 3.8
+    from typing_extensions import Annotated
 
 import pytest
 
