@@ -283,7 +283,7 @@ class TestAsyncActiveQueryBasic:
 
         query = AsyncOrder.query()
 
-        with pytest.raises(TypeError, match="Order clause must be str, BaseExpression, or \\(expression, direction\\) tuple"):
+        with pytest.raises(TypeError, match="Order clause must be str, BaseExpression, OrderByItem, or \\(expression, direction\\[, nulls\\]\\) tuple"):
             query.order_by(123)
 
     async def test_limit_then_offset(self, async_order_fixtures):

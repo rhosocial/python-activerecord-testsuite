@@ -282,7 +282,7 @@ class TestSyncActiveQueryBasic:
 
         query = Order.query()
 
-        with pytest.raises(TypeError, match="Order clause must be str, BaseExpression, or \\(expression, direction\\) tuple"):
+        with pytest.raises(TypeError, match="Order clause must be str, BaseExpression, OrderByItem, or \\(expression, direction\\[, nulls\\]\\) tuple"):
             query.order_by(123)
 
     def test_limit_then_offset(self, order_fixtures):
